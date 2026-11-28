@@ -1,17 +1,15 @@
 import Phaser from 'phaser'
 import { Battle, makeFoe, MAX_ARMOR, xpGoal } from './battle'
-import type { BattleEvent, Foe, Phase, Shot } from './battle'
+import type { Arrow, BattleEvent, Foe, Phase, Point, Shot } from './battle'
 import {
   archerVolley, boarCharge, court, bossIds, difficulties, duelRule, foes, guardRule, warderRule, heroes, heroIds, loadout, relicRule,
 } from './content'
-import type { BossId, HeroId, RelicId, SpellId } from './content'
+import type { BossId, FoeKind, HeroId, RelicId, SpellId } from './content'
 import {
-  archerTexture, boarTexture, briarlingTexture, duchessTexture, emberTexture, floorTexture,
-  guardTexture, heroTexture, massTexture, retinueTexture, warderTexture, knightTexture, markedTexture, mothTexture, oilTexture, reliquaryTexture, portalTexture,
+  altarSpot, candleSpots, floorTexture, glowTexture,
 } from './art'
 import { messages, readLanguage, saveLanguage } from './i18n'
 import type { Language } from './i18n'
-import { glyphs, iconMarkup } from './icons'
 import { load, settle, store } from './progress'
 import type { BestId } from './progress'
 import { report } from './report'
@@ -20,6 +18,116 @@ import type { Cue } from './sound'
 import { tipIds, Tutor } from './tutor'
 import type { Reward } from './progress'
 import './style.css'
+import altarPicture from './sprites/altar.webp'
+import archerPicture from './sprites/archer.webp'
+import boarPicture from './sprites/boar.webp'
+import briarlingPicture from './sprites/briarling.webp'
+import candlesPicture from './sprites/candles.webp'
+import duchessPicture from './sprites/duchess.webp'
+import floorTilePicture from './sprites/floor-tile.webp'
+import gatePicture from './sprites/gate.webp'
+import gravePicture from './sprites/grave.webp'
+import hedgeTopPicture from './sprites/hedge-top.webp'
+import hedgePicture from './sprites/hedge.webp'
+import rosePicture from './sprites/rose.webp'
+import duelistPicture from './sprites/duelist.webp'
+import emberPicture from './sprites/ember.webp'
+import guardPicture from './sprites/guard.webp'
+import knightPicture from './sprites/knight.webp'
+import markedPicture from './sprites/marked.webp'
+import massPicture from './sprites/mass.webp'
+import mothPicture from './sprites/moth.webp'
+import oilPicture from './sprites/oil.webp'
+import pillarRubblePicture from './sprites/pillar-rubble.webp'
+import pillarPicture from './sprites/pillar.webp'
+import portalPicture from './sprites/portal.webp'
+import reliquaryPicture from './sprites/reliquary.webp'
+import retinuePicture from './sprites/retinue.webp'
+import ringerPicture from './sprites/ringer.webp'
+import sentinelPicture from './sprites/sentinel.webp'
+import wallPicture from './sprites/wall.webp'
+import wardenPicture from './sprites/warden.webp'
+
+// Heroes are painted pictures, seen from above and a little from the side.
+// They stand upright and turn by mirroring. `scale` shrinks the picture to its
+// size in the court, `feet` is where it touches the ground and `hold` is the
+// thing in the leading hand, where spells leave from; `lamp` makes it glow.
+type Look = { url: string; scale: number; feet: [number, number]; hold: [number, number]; lamp?: boolean }
+const looks: Record<HeroId, Look> = {
+  warden: { url: wardenPicture, scale: 0.5, feet: [0.6, 0.9], hold: [0.91, 0.5], lamp: true },
+  duelist: { url: duelistPicture, scale: 0.5, feet: [0.4, 0.88], hold: [0.97, 0.62] },
+  ringer: { url: ringerPicture, scale: 0.5, feet: [0.56, 0.87], hold: [0.89, 0.52] },
+}
+// Foes are painted pictures too: they stand upright and turn by mirroring.
+// `feet` is where the picture touches the ground, `drop` pixels below the
+// middle of the foe's body (half its reach unless given). A walking foe hops
+// `hop` pixels once every `step` pixels of its way and rocks by `rock` radians.
+// One with `flies` hovers that many pixels above the ground, one that `rolls`
+// spins about its middle, and a `still` one never turns. `mark` is a spot on
+// the picture the scene lights: a lantern, a candle wick. `bow` is where an
+// archer's arrow leaves the picture. A `heavy` foe raises dust of that size
+// with every step.
+type Pose = {
+  kind: FoeKind; x: number; y: number; rotation: number; scaleX: number; scaleY: number
+  originX: number; originY: number; flipX: boolean; depth: number; reach: number
+}
+type FoeLook = {
+  url: string; scale: number; feet: [number, number]; step: number; hop: number; rock: number
+  drop?: number; flies?: number; rolls?: boolean; still?: boolean; mark?: [number, number]; bow?: [number, number]; heavy?: number
+}
+const foeLooks: Record<FoeKind, FoeLook> = {
+  briarling: { url: briarlingPicture, scale: 0.5, feet: [0.5, 0.9], step: 12, hop: 1, rock: 0.07 },
+  marked: { url: markedPicture, scale: 0.5, feet: [0.5, 0.9], step: 14, hop: 1, rock: 0.06, mark: [0.43, 0.14] },
+  boar: { url: boarPicture, scale: 0.5, feet: [0.45, 0.93], step: 26, hop: 1.5, rock: 0.04 },
+  archer: { url: archerPicture, scale: 0.5, feet: [0.3, 0.9], step: 34, hop: 1.5, rock: 0.03, bow: [0.92, 0.38] },
+  knight: { url: knightPicture, scale: 0.5, feet: [0.36, 0.92], step: 30, hop: 1.5, rock: 0.04, heavy: 1.3 },
+  moth: { url: mothPicture, scale: 0.5, feet: [0.5, 0.5], step: 0, hop: 0, rock: 0, flies: 22 },
+  mass: { url: massPicture, scale: 0.5, feet: [0.5, 0.5], step: 0, hop: 0, rock: 0, rolls: true },
+  sentinel: { url: sentinelPicture, scale: 0.5, feet: [0.5, 0.89], step: 40, hop: 2, rock: 0.03, mark: [0.93, 0.57] },
+  retinue: { url: retinuePicture, scale: 0.62, feet: [0.44, 0.89], step: 44, hop: 2.5, rock: 0.03, heavy: 2 },
+  guard: { url: guardPicture, scale: 0.62, feet: [0.46, 0.86], step: 0, hop: 0, rock: 0, mark: [0.18, 0.04], bow: [0.77, 0.42] },
+  duchess: { url: duchessPicture, scale: 0.5, feet: [0.5, 0.93], step: 0, hop: 0, rock: 0, drop: 44, still: true },
+  portal: { url: portalPicture, scale: 0.5, feet: [0.5, 0.95], step: 0, hop: 0, rock: 0, drop: 30, still: true, mark: [0.5, 0.52] },
+}
+// The Sleepless Warder shows which life it is on: its lantern burns from cold
+// blue through violet to red, larger each time, and it strides harder.
+const warderFire = [
+  { color: 0x8fc8ff, core: 0xe6f4ff },
+  { color: 0xb9a2ff, core: 0xf1e9ff },
+  { color: 0xff7461, core: 0xffe6d8 },
+]
+// An arrow leaves the bow, which is not where the archer's body is: it is
+// drawn off its true path by that much at first and eases onto it within
+// `join` pixels of flight, and the aiming line bends the same way. The archer
+// jolts back for `kick` seconds after loosing.
+const loose = { join: 170, kick: 0.16 }
+const astray = (flown: number) => Math.max(0, 1 - flown / loose.join) ** 2
+// A struck foe flares bright for `flash` seconds, is knocked `jolt` pixels
+// away from the hero and throws sparks. A banished one collapses into the
+// ground over `fall` seconds (longer for the great ones) and bursts into
+// splinters of its own colour.
+const blow = { flash: 0.11, jolt: 3, fall: 0.32 }
+const splinters: Record<FoeKind, number> = {
+  briarling: 0xbe8265, marked: 0x9a5468, boar: 0x8a6252, archer: 0xa9a3bd, knight: 0xb1acb4, moth: 0xf6ecd6,
+  mass: 0xa86a60, sentinel: 0x7f9bb0, retinue: 0xb1acb4, guard: 0xa8845a, duchess: 0x8d6280, portal: 0xd877e6,
+}
+// What stands lower on the screen is nearer and is drawn over what stands higher.
+const nearness = (y: number) => 1 + y / 100000
+// A witchfire spark lives `life` seconds: it flies for the first `flight` part
+// of them and bursts on the foe for the rest.
+const bolt = { life: 0.22, flight: 0.55 }
+// The ground under a hero lies this far below the middle of their body.
+const footing = 10
+// Where the broken walls and the heaps of fallen columns lie: x, y, mirrored.
+const ruins = {
+  walls: [[215, 475, false], [1480, 165, true], [560, 990, false], [1850, 470, true]],
+  rubble: [[330, 610, false], [1590, 215, true], [430, 945, true], [1800, 580, false]],
+} as const
+// A hero is one still picture, so the whole of it moves to show a run:
+// it hops once every `step` pixels by `hop` pixels, stretching by `stretch`,
+// leans `lean` radians the way it goes and rocks by `rock` from foot to foot.
+// Standing, it breathes. Each footfall raises dust that hangs for `dust` seconds.
+const stride = { step: 40, hop: 2, stretch: 0.03, lean: 0.05, rock: 0.035, breath: 0.015, dust: 0.4 }
 
 const panel = document.querySelector<HTMLElement>('#panel')!
 const title = document.querySelector<HTMLElement>('#title')!
@@ -130,18 +238,53 @@ class Arena extends Phaser.Scene {
   private marked = 0
   private healthBefore = new WeakMap<Foe, number>()
   private struckAt = new WeakMap<Foe, number>()
+  // How each foe stood when last drawn, so that one that is gone can be shown
+  // falling where it was; the fallen still collapsing; and the spare pictures
+  // that draw them and the bright flare over a struck foe.
+  private poses = new Map<Foe, Pose>()
+  private fallen: (Pose & { life: number; span: number })[] = []
+  private husks: Phaser.GameObjects.Image[] = []
+  private flares: Phaser.GameObjects.Image[] = []
+  // When each archer last loosed, and how far from its true path each arrow began.
+  private loosedAt = new WeakMap<Foe, number>()
+  private nocked = new WeakMap<Arrow, Point>()
   private settled?: Battle
   private battle = new Battle()
   private lastHero = ''
   private keys = new Set<string>()
   private warden!: Phaser.GameObjects.Image
+  // The shadow the hero casts on the floor.
+  private shade!: Phaser.GameObjects.Ellipse
+  // The four columns of the chapel that can still be hidden behind.
+  private columns: Phaser.GameObjects.Image[] = []
+  // The glow of a lamp the hero carries, and where their leading hand is.
+  private lamp!: Phaser.GameObjects.Image
+  private hand = { x: 0, y: 0 }
+  // The walk of the hero: the ground covered, how fully they are in
+  // stride (0 standing, 1 running), where and when they were last drawn, and
+  // the dust their steps have raised.
+  private gait = { walked: 0, pace: 0, x: 0, y: 0, at: 0 }
+  private dust: { x: number; y: number; life: number; size?: number }[] = []
+  // When each boar last kicked up dust, and what it was doing when last drawn.
+  private kicked = new WeakMap<Foe, number>()
+  // The count of steps each heavy foe had taken when last drawn.
+  private stepped = new WeakMap<Foe, number>()
+  // When each gate of the Duchess came out of the ground.
+  private sprouted = new WeakMap<Foe, number>()
+  private doing = new WeakMap<Foe, Foe['mode']>()
   private foes: Phaser.GameObjects.Image[] = []
   private embers: Phaser.GameObjects.Image[] = []
   private oils: Phaser.GameObjects.Image[] = []
   private chests: Phaser.GameObjects.Image[] = []
   private warnings!: Phaser.GameObjects.Graphics
   private effects!: Phaser.GameObjects.Graphics
-  private flash?: { shot: Shot; life: number }
+  // Glows of spells: what is drawn here brightens whatever lies under it.
+  private shine!: Phaser.GameObjects.Graphics
+  // Witchfire sparks still in flight or bursting, and the last foe shot or swung at.
+  private bolts: { shot: Shot; life: number }[] = []
+  private target?: Shot
+  // For how long the hero still faces the foe they have just shot at.
+  private aiming = 0
   // Short-lived pictures of pickups, blade swings and bell strokes.
   private pictures: { event: BattleEvent; life: number; span: number }[] = []
   private lastPhase?: Phase
@@ -150,30 +293,63 @@ class Arena extends Phaser.Scene {
   private lastSlots = ''
   private lastPlace = ''
 
+  preload() {
+    for (const id of heroIds) this.load.image(id, looks[id].url)
+    this.load.image('floor-tile', floorTilePicture)
+    this.load.image('altar', altarPicture)
+    this.load.image('candles', candlesPicture)
+    this.load.image('gate', gatePicture)
+    this.load.image('grave', gravePicture)
+    this.load.image('hedge', hedgePicture)
+    this.load.image('pillar', pillarPicture)
+    this.load.image('pillar-rubble', pillarRubblePicture)
+    this.load.image('wall', wallPicture)
+    this.load.image('ember', emberPicture)
+    this.load.image('oil', oilPicture)
+    this.load.image('reliquary', reliquaryPicture)
+    this.load.image('rose', rosePicture)
+    this.load.image('hedge-top', hedgeTopPicture)
+    for (const [kind, look] of Object.entries(foeLooks)) this.load.image(kind, look.url)
+  }
+
   create() {
-    this.textures.addCanvas('floor', floorTexture())
-    this.textures.addCanvas('duchess', duchessTexture())
-    this.textures.addCanvas('portal', portalTexture())
-    for (const id of heroIds) this.textures.addCanvas(id, heroTexture(id))
-    this.textures.addCanvas('briarling', briarlingTexture())
-    this.textures.addCanvas('ember', emberTexture())
-    this.textures.addCanvas('boar', boarTexture())
-    this.textures.addCanvas('archer', archerTexture())
-    this.textures.addCanvas('oil', oilTexture())
-    this.textures.addCanvas('marked', markedTexture())
-    this.textures.addCanvas('knight', knightTexture())
-    this.textures.addCanvas('moth', mothTexture())
-    this.textures.addCanvas('mass', massTexture())
-    this.textures.addCanvas('sentinel', warderTexture())
-    this.textures.addCanvas('retinue', retinueTexture())
-    this.textures.addCanvas('guard', guardTexture())
-    this.textures.addCanvas('reliquary', reliquaryTexture())
+    const picture = (key: string) => this.textures.get(key).getSourceImage() as HTMLImageElement
+    this.textures.addCanvas('floor', floorTexture({
+      tile: picture('floor-tile'), rose: picture('rose'), hedgeTop: picture('hedge-top'), hedge: picture('hedge'), gate: picture('gate'),
+    }))
+    this.textures.addCanvas('glow', glowTexture())
     // The running scene, for browser tests and for poking at it from the console.
     Object.assign(window, { arena: this })
     this.add.image(0, 0, 'floor').setOrigin(0)
     this.cameras.main.setBounds(0, 0, court.width, court.height)
+    // What is left standing of the chapel. Its paved round is kept clear:
+    // only the four columns the duel is fought among stand on it. The heaps
+    // of fallen columns and the pieces of its wall lie along the edges of
+    // the court, out of the way of the fight. Each is drawn in front of
+    // whatever stands higher up the screen than its foot.
+    for (const [x, y, flip] of ruins.rubble) {
+      this.add.ellipse(x, y + 6, 62, 22, 0x0b0910, 0.35).setDepth(0.6)
+      this.add.image(x, y, 'pillar-rubble').setScale(0.42).setOrigin(0.47, 0.6).setFlipX(flip).setDepth(nearness(y - 6))
+    }
+    for (const [x, y, flip] of ruins.walls) {
+      this.add.ellipse(x, y + 2, 112, 18, 0x0b0910, 0.4).setDepth(0.6)
+      this.add.image(x, y, 'wall').setScale(0.5).setOrigin(0.5, 0.86).setFlipX(flip).setDepth(nearness(y))
+    }
+    this.columns = duelRule.pillars.map(spot => this.add.image(spot.x, spot.y, 'pillar'))
+    // The altar where the last lantern was lit, the Gardener's grave at the
+    // end of its path, and candles along the edge of the court.
+    this.add.ellipse(altarSpot.x + 2, altarSpot.y + 4, 84, 26, 0x0b0910, 0.4).setDepth(0.6)
+    this.add.image(altarSpot.x, altarSpot.y, 'altar').setScale(0.5).setOrigin(0.5, 0.8).setDepth(nearness(altarSpot.y))
+    this.add.image(altarSpot.x - 1, altarSpot.y - 50, 'glow').setScale(0.55).setDepth(nearness(altarSpot.y) + 0.00001).setBlendMode(Phaser.BlendModes.ADD)
+    this.add.image(court.grave.x, court.grave.y, 'grave').setScale(0.4).setOrigin(0.5, 0.74).setDepth(nearness(court.grave.y))
+    for (const spot of candleSpots) {
+      this.add.image(spot.x, spot.y, 'candles').setScale(0.5).setOrigin(0.5, 0.72).setDepth(nearness(spot.y))
+    }
+    this.shade = this.add.ellipse(0, 0, 40, 14, 0x0b0910, 0.42).setDepth(0.9)
     this.warden = this.add.image(0, 0, 'warden').setDepth(2)
+    this.lamp = this.add.image(0, 0, 'glow').setDepth(2.1).setBlendMode(Phaser.BlendModes.ADD)
     this.effects = this.add.graphics().setDepth(3)
+    this.shine = this.add.graphics().setDepth(3.1).setBlendMode(Phaser.BlendModes.ADD)
     this.warnings = this.add.graphics().setDepth(0.7)
     this.battle = this.titleScreen()
 
@@ -212,7 +388,10 @@ class Arena extends Phaser.Scene {
         this.walked = 0
         this.stood = { ...this.battle.player }
         this.marked = 0
-        this.flash = undefined
+        this.bolts = []
+        this.fallen = []
+        this.poses.clear()
+        this.target = undefined
         this.pictures = []
       }
       this.keys.clear()
@@ -379,11 +558,23 @@ class Arena extends Phaser.Scene {
     const dy = held('KeyS', 'ArrowDown') - held('KeyW', 'ArrowUp')
     while (remaining > 0 && this.battle.phase === 'playing') {
       const dt = Math.min(remaining, 1 / 60)
-      if (this.flash) this.flash.life -= dt
+      for (const bolt of this.bolts) bolt.life -= dt
+      this.aiming -= dt
       for (const effect of this.pictures) effect.life -= dt
+      for (const husk of this.fallen) husk.life -= dt
       const armor = this.battle.armor
       for (const event of this.battle.step(dt, dx, dy)) {
-        if (event.type === 'shot') this.flash = { shot: event, life: 0.17 }
+        if (event.type === 'shot') {
+          this.bolts.push({ shot: event, life: bolt.life })
+          this.target = event
+          this.aiming = 0.3
+        }
+        // The hero turns to where the blade swings, as to a foe they shoot.
+        if (event.type === 'slash') {
+          const { at, facing } = event
+          this.target = { from: at, to: { x: at.x + Math.cos(facing), y: at.y + Math.sin(facing) } }
+          this.aiming = 0.3
+        }
         const cue = ({
           shot: 'shot', kill: 'kill', pickup: 'pickup', level: 'level', heal: 'heal', open: 'chest',
           slash: 'slash', toll: 'toll', burst: 'burst', arrow: 'arrow', duel: 'bell', volley: 'arrow', erupt: 'burst',
@@ -391,7 +582,7 @@ class Arena extends Phaser.Scene {
         } as Partial<Record<BattleEvent['type'], Cue>>)[event.type]
         if (cue) this.sfx.play(cue)
         const span = {
-          kill: 0.3, level: 0.6, pickup: 0.25, heal: 0.45, open: 0.5, mend: 0.45, erupt: 0.35, phase: 0.9, bloom: 0.22, summon: 0.5, felled: 0.8, block: 0.25, crumble: 0.6, portal: 0.6, absorb: 0.35, fall: 0.6, rise: 0.7, split: 0.45, slash: 0.16, toll: 0.32, lash: 0.24, chain: 0.16, burst: 0.3, sting: 0.18,
+          kill: 0.3, level: 0.6, pickup: 0.25, heal: 0.45, open: 0.5, mend: 0.45, erupt: 0.35, phase: 0.9, bloom: 0.22, summon: 0.5, felled: 0.8, block: 0.25, crumble: 0.6, portal: 0.6, absorb: 0.35, fall: 0.6, rise: 0.7, split: 0.45, slash: 0.24, toll: 0.45, lash: 0.24, chain: 0.16, burst: 0.3, sting: 0.18,
         }[event.type as string]
         if (span) this.pictures.push({ event, life: span, span })
       }
@@ -399,6 +590,8 @@ class Arena extends Phaser.Scene {
       remaining -= dt
     }
     this.pictures = this.pictures.filter(effect => effect.life > 0)
+    this.fallen = this.fallen.filter(husk => husk.life > 0)
+    this.bolts = this.bolts.filter(bolt => bolt.life > 0)
     const b = this.battle
     // A newly marked lane, aimed line, patch or storm gets a warning tone.
     const marked =
@@ -436,15 +629,112 @@ class Arena extends Phaser.Scene {
       this.showHeroes()
       this.lastHero = shown
     }
-    this.warden.setPosition(b.player.x, b.player.y).setRotation(b.facing)
-    this.warden.setAlpha(
-      b.immunity > 0 && Math.floor(b.immunity * 12) % 2 ? 0.45 : 1,
-    )
+    const look = looks[b.hero]
+    // The hero looks where they walk, and for a moment at a foe they shoot.
+    // Walking or aiming straight up or down keeps the side last shown.
+    const shot = this.aiming > 0 ? this.target : undefined
+    const turn = shot ? shot.to.x - shot.from.x : Math.cos(b.facing)
+    if (Math.abs(turn) > 0.2) this.warden.setFlipX(turn < 0)
+    const gait = this.gait
+    // A new run starts the clock again; a paused one does not move it at all.
+    if (b.elapsed < gait.at) {
+      Object.assign(gait, { walked: 0, pace: 0, x: b.player.x, y: b.player.y, at: b.elapsed })
+      this.dust = []
+    }
+    const dt = Math.min(0.1, b.elapsed - gait.at)
+    if (dt > 0) {
+      const moved = Math.hypot(b.player.x - gait.x, b.player.y - gait.y)
+      const walking = moved > 0.01 && moved < 30
+      const steps = Math.floor(gait.walked / stride.step)
+      if (walking) gait.walked += moved
+      if (Math.floor(gait.walked / stride.step) > steps) {
+        this.dust.push({
+          x: b.player.x - Math.cos(b.facing) * 8,
+          y: b.player.y + footing - Math.sin(b.facing) * 4,
+          life: stride.dust,
+        })
+      }
+      gait.pace += ((walking ? 1 : 0) - gait.pace) * Math.min(1, dt * 12)
+      Object.assign(gait, { x: b.player.x, y: b.player.y, at: b.elapsed })
+      for (const puff of this.dust) puff.life -= dt
+      this.dust = this.dust.filter(puff => puff.life > 0)
+    }
+    // One swing of the body is one step; it changes side with each foot.
+    const swing = Math.sin((gait.walked / stride.step) * Math.PI) * gait.pace
+    const hop = Math.abs(swing)
+    const breath = Math.sin(b.elapsed * 2.4) * (1 - gait.pace) * stride.breath
+    const [x, y] = look.feet
+    this.warden
+      .setPosition(b.player.x, b.player.y + footing - hop * stride.hop)
+      .setRotation(Math.cos(b.facing) * gait.pace * stride.lean + swing * stride.rock)
+      .setScale(
+        look.scale * (1 - hop * stride.stretch * 0.6 - breath * 0.5),
+        look.scale * (1 + hop * stride.stretch + breath),
+      )
+      .setOrigin(this.warden.flipX ? 1 - x : x, y)
+    this.shade.setScale(1 - hop * 0.18).setPosition(b.player.x, b.player.y + footing)
+    // The held thing is part of the picture and leans and hops with it.
+    const { flipX, displayWidth, displayHeight, originX, originY, rotation } = this.warden
+    const [holdX, holdY] = look.hold
+    const dx = ((flipX ? 1 - holdX : holdX) - originX) * displayWidth
+    const dy = (holdY - originY) * displayHeight
+    this.hand = {
+      x: this.warden.x + dx * Math.cos(rotation) - dy * Math.sin(rotation),
+      y: this.warden.y + dx * Math.sin(rotation) + dy * Math.cos(rotation),
+    }
+    // The flame wavers a little, and stands still while the run is paused.
+    const flicker = 0.5 * Math.sin(b.elapsed * 9) + 0.5 * Math.sin(b.elapsed * 23)
+    this.lamp
+      .setVisible(!!look.lamp)
+      .setPosition(this.hand.x, this.hand.y)
+      .setAlpha(0.8 + 0.12 * flicker)
+      .setScale(1 + 0.04 * flicker)
+    this.warden
+      .setAlpha(b.immunity > 0 && Math.floor(b.immunity * 12) % 2 ? 0.45 : 1)
+      .setDepth(nearness(b.player.y + footing))
     while (this.foes.length < b.foes.length) {
       this.foes.push(this.add.image(0, 0, 'briarling').setDepth(1))
     }
     // Marked lanes: where a boar is about to run and where an archer aims.
     const w = this.warnings.clear()
+    for (const puff of this.dust) {
+      const fade = puff.life / stride.dust
+      w.fillStyle(0xb9ad9c, 0.24 * fade)
+      w.fillCircle(puff.x, puff.y - (1 - fade) * 4, (2 + (1 - fade) * 5) * (puff.size ?? 1))
+    }
+    // Health bars and flames on the foes' pictures, drawn later over everything that stands.
+    const bars: { x: number; y: number; span: number; left: number; color: number; pips: number[] }[] = []
+    const flames: { x: number; y: number; size: number; color: number; core: number }[] = []
+    const glints: { x: number; y: number; size: number; light: number; color: number }[] = []
+    const sparks: { x: number; y: number; size: number }[] = []
+    const splints: { x: number; y: number; size: number; color: number }[] = []
+    // Where each archer's bow is now.
+    const bows = new Map<Foe, Point>()
+    // A foe that is gone with no health left was banished: it falls where it stood.
+    const standing = new Set(b.foes)
+    for (const [foe, pose] of this.poses) {
+      if (standing.has(foe)) continue
+      this.poses.delete(foe)
+      if (foe.health > 0) continue
+      const span = blow.fall * (1 + pose.reach / 40)
+      this.fallen.push({ ...pose, life: span, span })
+    }
+    // A bright copy of a picture laid over it, as many as this frame needs.
+    let flared = 0
+    const flare = (pose: Pose, light: number) => {
+      const copy = this.flares[flared] ??= this.add.image(0, 0, pose.kind).setBlendMode(Phaser.BlendModes.ADD)
+      flared++
+      copy
+        .setTexture(pose.kind)
+        .setVisible(true)
+        .setPosition(pose.x, pose.y)
+        .setRotation(pose.rotation)
+        .setScale(pose.scaleX, pose.scaleY)
+        .setOrigin(pose.originX, pose.originY)
+        .setFlipX(pose.flipX)
+        .setDepth(pose.depth + 0.000001)
+        .setAlpha(light)
+    }
     this.foes.forEach((image, index) => {
       const foe = b.foes[index]
       image.setVisible(!!foe)
@@ -455,75 +745,292 @@ class Arena extends Phaser.Scene {
       if (before !== undefined && foe.health < before) this.struckAt.set(foe, b.elapsed)
       this.healthBefore.set(foe, foe.health)
       const since = b.elapsed - (this.struckAt.get(foe) ?? -1)
-      if (since < 0.09) {
-        w.fillStyle(0xffffff, 0.55 * (1 - since / 0.09))
-        w.fillCircle(foe.x, foe.y, b.reach(foe) + 4)
-      }
-      const rooted = foe.kind === 'portal' || foe.kind === 'duchess'
+      const struck = since >= 0 && since < blow.flash ? 1 - since / blow.flash : 0
       const locked = foe.mode !== 'chase' && foe.mode !== 'rest'
       const pawing = foe.mode === 'windup' ? Math.sin(b.elapsed * 70) * 2 : 0
+      const grown = foes[foe.kind].reach ? b.reach(foe) / foes[foe.kind].reach : 1
+      const look = foeLooks[foe.kind]
+      // A foe looks the way it goes: along its lane when it is set on one,
+      // otherwise at the hero.
+      const turn = locked ? foe.dir.x * 100 : b.player.x - foe.x
+      if (!look.still && !look.rolls && Math.abs(turn) > 6) image.setFlipX(turn < 0)
+      const [x, y] = look.feet
+      const ground = foe.y + (look.drop ?? b.reach(foe) * (look.rolls ? 0.8 : 0.5))
+      const span = image.width * look.scale * grown
+      w.fillStyle(0x0b0910, 0.4)
+      w.fillEllipse(foe.x, ground, span * (look.flies ? 0.5 : 0.75), span * 0.22)
+      // Each foe keeps its own step, so a crowd does not hop as one.
+      const walking = foe.speed > 0 && (foe.mode === 'chase' || foe.mode === 'charge')
+      const swing = look.step && walking ? Math.sin((b.elapsed * foe.speed) / look.step * Math.PI + index * 1.7) : 0
+      const hover = look.flies ? look.flies + Math.sin(b.elapsed * 5 + index) * 3 : 0
+      // Wings beat: the picture narrows and widens.
+      const beat = look.flies ? 1 - 0.14 * (0.5 + 0.5 * Math.sin(b.elapsed * 30 + index)) : 1
+      // Each time the Warder has risen it leans further into its stride.
+      const fury = foe.kind === 'sentinel' ? Math.min(foe.falls, warderFire.length - 1) : 0
+      const lean = walking ? (image.flipX ? -1 : 1) * 0.06 * fury : 0
+      // An archer that has just loosed is thrown back against its aim.
+      const loosed = b.elapsed - (this.loosedAt.get(foe) ?? -1)
+      const heavy = foe.kind === 'archer'
+      const kick = loosed >= 0 && loosed < loose.kick ? (heavy ? 8 : 4) * (1 - loosed / loose.kick) : 0
+      // An archer of the court leans back as it draws its one heavy arrow.
+      const drawn = heavy && foe.mode === 'aim' ? 1 - foe.timer / archerVolley.windup : 0
       image
-        .setPosition(foe.x + pawing, foe.y)
-        .setRotation(
-          rooted
-            ? 0
-            : foe.kind === 'mass'
-              // The mass rolls, and faster while it is small.
-              ? b.elapsed * foe.speed / 24
-              : locked
-              ? Math.atan2(foe.dir.y, foe.dir.x)
-              : Math.atan2(b.player.y - foe.y, b.player.x - foe.x),
+        .setPosition(
+          foe.x + pawing - foe.dir.x * (kick + 3 * drawn),
+          (look.rolls ? foe.y : ground - hover - Math.abs(swing) * look.hop * (1 + 0.4 * fury)) - foe.dir.y * kick,
         )
-        .setScale(foes[foe.kind].reach ? b.reach(foe) / foes[foe.kind].reach : 1)
-        .setAlpha(foe.mode === 'down' ? 0.35 : foe.kind === 'guard' && foe !== b.lit ? 0.6 : 1)
-      if (rooted) {
-        // A health bar under the Duchess and under each of her gates.
-        const span = foe.kind === 'portal' ? 44 : 96
-        const left = foe.x - span / 2
-        const below = foe.y + (foe.kind === 'portal' ? 38 : 62)
-        w.fillStyle(0x17131c, 0.8)
-        w.fillRect(left - 1, below - 1, span + 2, 7)
-        w.fillStyle(foe.kind === 'portal' ? 0xd877e6 : 0xe7bd78, 1)
-        w.fillRect(left, below, span * Math.max(0, Math.min(1, foe.health / foe.full)), 5)
+        // The mass rolls, and faster while it is small.
+        .setRotation(look.rolls ? (b.elapsed * foe.speed) / 24 : lean + swing * look.rock * (1 + 0.5 * fury) + (image.flipX ? 1 : -1) * 0.1 * drawn)
+        .setScale(look.scale * grown * beat, look.scale * grown)
+        .setOrigin(image.flipX ? 1 - x : x, y)
+        .setDepth(nearness(ground))
+      if (foe.kind === 'duchess') {
+        // Her gown breathes; in the storm she sways and swells as she turns.
+        const sway = b.shielded && b.storm.stage !== 'warn' ? Math.sin(b.elapsed * 9) : 0
+        image.setScale(image.scaleX * (1 + 0.08 * Math.abs(sway)), image.scaleY * (1 + 0.012 * Math.sin(b.elapsed * 2.2)))
+        image.rotation += sway * 0.05
+      }
+      if (foe.kind === 'portal') {
+        // A gate grows out of the ground, a little too tall at first.
+        if (!this.sprouted.has(foe)) this.sprouted.set(foe, b.elapsed)
+        const up = Math.max(0, Math.min(1, (b.elapsed - this.sprouted.get(foe)!) / 0.5))
+        image.setScale(image.scaleX * (0.6 + 0.4 * up), image.scaleY * up * (1 + 0.25 * Math.sin(up * Math.PI)))
+      }
+      if (look.heavy && walking) {
+        // Stone feet come down hard: dust at every step.
+        const steps = Math.floor((b.elapsed * foe.speed) / look.step + (index * 1.7) / Math.PI)
+        if (this.stepped.has(foe) && this.stepped.get(foe) !== steps) {
+          this.dust.push({ x: foe.x + (steps % 2 ? 7 : -7) * grown, y: ground, life: stride.dust, size: look.heavy * grown })
+        }
+        this.stepped.set(foe, steps)
+      }
+      if (foe.kind === 'retinue' && foe.mode === 'fling') {
+        // A shard thrown out of a broken guardian tumbles through the air.
+        image.rotation += b.elapsed * 16 + index
+      }
+      if (foe.kind === 'mass') {
+        // It gulps as it swallows, and tears up the ground it rolls over.
+        const gulp = this.pictures.find(effect => effect.event.type === 'absorb')
+        const swell = gulp ? Math.sin((gulp.life / gulp.span) * Math.PI) : 0
+        image.setScale(image.scaleX * (1 + 0.1 * swell), image.scaleY * (1 - 0.06 * swell))
+        if (b.elapsed - (this.kicked.get(foe) ?? -1) > 0.09) {
+          this.kicked.set(foe, b.elapsed)
+          const away = Math.hypot(b.player.x - foe.x, b.player.y - foe.y) || 1
+          const wide = Math.sin(b.elapsed * 47) * b.reach(foe) * 0.6
+          this.dust.push({
+            x: foe.x - ((b.player.x - foe.x) / away) * b.reach(foe) * 0.7 + wide,
+            y: ground - ((b.player.y - foe.y) / away) * b.reach(foe) * 0.3,
+            life: stride.dust,
+            size: 1.4 * grown,
+          })
+        }
+      }
+      if (foe.kind === 'boar') {
+        const side = image.flipX ? -1 : 1
+        const was = this.doing.get(foe)
+        this.doing.set(foe, foe.mode)
+        // Dust from under the hooves, no more often than every `every` seconds.
+        const kick = (every: number, back: number, size: number) => {
+          if (b.elapsed - (this.kicked.get(foe) ?? -1) < every) return
+          this.kicked.set(foe, b.elapsed)
+          const wide = Math.sin(b.elapsed * 53) * 6
+          this.dust.push({
+            x: foe.x - foe.dir.x * back - foe.dir.y * wide,
+            y: ground - foe.dir.y * back + foe.dir.x * wide,
+            life: stride.dust,
+            size,
+          })
+        }
+        if (foe.mode === 'windup') {
+          // It crouches lower and lower, head down, pawing dust behind it.
+          const tense = 1 - foe.timer / boarCharge.windup
+          image.setScale(image.scaleX * (1 + 0.06 * tense), image.scaleY * (1 - 0.1 * tense))
+          image.rotation += side * 0.1 * tense
+          kick(0.11, 20, 1.2)
+        } else if (foe.mode === 'charge') {
+          // Stretched flat out, with dust and pale after-images strung out behind.
+          image.setScale(image.scaleX * 1.14, image.scaleY * 0.92)
+          image.rotation += side * 0.05
+          kick(0.03, 12, 1.5)
+        } else if (foe.mode === 'rest') {
+          // Spent: it skids to a stop in a cloud and stands heaving.
+          if (was === 'charge') {
+            for (let i = 0; i < 9; i++) {
+              const turn = (i / 9) * Math.PI - Math.PI / 2 + Math.atan2(foe.dir.y, foe.dir.x)
+              this.dust.push({ x: foe.x + Math.cos(turn) * 22, y: ground + Math.sin(turn) * 10, life: stride.dust, size: 2 })
+            }
+          }
+          image.setScale(image.scaleX, image.scaleY * (1 + 0.035 * Math.sin(b.elapsed * 13)))
+        }
+      }
+      if (struck) {
+        // The blow comes from the hero's side: the foe is knocked the other way.
+        const away = Math.hypot(foe.x - b.player.x, foe.y - b.player.y) || 1
+        if (!look.still) {
+          image.x += ((foe.x - b.player.x) / away) * blow.jolt * struck
+          image.y += ((foe.y - b.player.y) / away) * blow.jolt * struck
+        }
+        for (let i = 0; i < 3; i++) {
+          const turn = i * 2.1 + foe.x + since * 9
+          const far = b.reach(foe) * 0.5 + (1 - struck) * 12
+          sparks.push({ x: foe.x + Math.cos(turn) * far, y: foe.y - 6 + Math.sin(turn) * far, size: 2.2 * struck })
+        }
+      }
+      const pose: Pose = {
+        kind: foe.kind, x: image.x, y: image.y, rotation: image.rotation, scaleX: image.scaleX, scaleY: image.scaleY,
+        originX: image.originX, originY: image.originY, flipX: image.flipX, depth: image.depth, reach: b.reach(foe),
+      }
+      this.poses.set(foe, pose)
+      if (struck) flare(pose, 0.85 * struck)
+      if (foe.kind === 'boar' && foe.mode === 'charge') {
+        for (let i = 1; i <= 3; i++) {
+          flare({ ...pose, x: pose.x - foe.dir.x * 15 * i, y: pose.y - foe.dir.y * 15 * i, depth: pose.depth - 0.00001 * i }, 0.34 - 0.09 * i)
+        }
+      }
+      // The lit spot of the picture, wherever the foe has turned and hopped.
+      const place = ([markX, markY]: [number, number]) => {
+        const dx = ((image.flipX ? 1 - markX : markX) - image.originX) * image.displayWidth
+        const dy = (markY - image.originY) * image.displayHeight
+        return {
+          x: image.x + dx * Math.cos(image.rotation) - dy * Math.sin(image.rotation),
+          y: image.y + dx * Math.sin(image.rotation) + dy * Math.cos(image.rotation),
+        }
+      }
+      const spot = look.mark && place(look.mark)
+      const bow = look.bow && place(look.bow)
+      if (bow) bows.set(foe, bow)
+      // The bow flashes as the arrow leaves it.
+      if (bow && loosed >= 0 && loosed < 0.2) {
+        const spent = loosed / 0.2
+        glints.push({ ...bow, size: (heavy ? 10 : 6) + (heavy ? 26 : 14) * spent, light: 0.7 * (1 - spent), color: heavy ? 0xfff6dc : 0xffb03c })
+      }
+      image.setAlpha(foe.mode === 'down' ? 0.35 : foe.kind === 'guard' && foe !== b.lit ? 0.6 : 1)
+      // A health bar under every boss and under each gate of the Duchess. A
+      // candle guard shows it only while lit, a fallen Warder not at all.
+      const boss = (bossIds as readonly string[]).includes(foe.kind)
+      if ((boss || foe.kind === 'portal') && foe.mode !== 'down' && (foe.kind !== 'guard' || foe === b.lit)) {
+        bars.push({
+          x: foe.x,
+          // Just under the picture, wherever its lower edge is.
+          y: image.y + (1 - image.originY) * image.displayHeight + 5,
+          span: foe.kind === 'portal' ? 44 : foe.kind === 'duchess' ? 96 : Math.max(28, b.reach(foe) * 2.2),
+          left: Math.max(0, Math.min(1, foe.health / foe.full)),
+          color: foe.kind === 'portal' ? 0xd877e6 : 0xe7bd78,
+          // The Warder's lives: those still to take burn, those taken are dark.
+          pips: foe.kind === 'sentinel'
+            ? Array.from({ length: warderRule.lives }, (_, life) => life >= foe.falls ? warderFire[fury].color : 0x3a3540)
+            : [],
+        })
       }
       if (foe.mode === 'windup') {
         const progress = 1 - foe.timer / boarCharge.windup
         const { x, y } = foe.dir
         const side = boarCharge.width / 2
         const far = { x: foe.x + x * boarCharge.length, y: foe.y + y * boarCharge.length }
-        w.fillStyle(0xff5a3c, 0.1 + 0.22 * progress)
-        w.beginPath()
-        w.moveTo(foe.x - y * side, foe.y + x * side)
-        w.lineTo(far.x - y * side, far.y + x * side)
-        w.lineTo(far.x + y * side, far.y - x * side)
-        w.lineTo(foe.x + y * side, foe.y - x * side)
-        w.closePath()
-        w.fillPath()
+        // The whole lane shows faintly at once; a hotter fill runs down it as
+        // the charge nears, between two bright edges, with arrowheads pointing
+        // the way the boar will come.
+        const lane = (length: number, light: number) => {
+          const end = { x: foe.x + x * length, y: foe.y + y * length }
+          w.fillStyle(0xff5a3c, light)
+          w.beginPath()
+          w.moveTo(foe.x - y * side, foe.y + x * side)
+          w.lineTo(end.x - y * side, end.y + x * side)
+          w.lineTo(end.x + y * side, end.y - x * side)
+          w.lineTo(foe.x + y * side, foe.y - x * side)
+          w.closePath()
+          w.fillPath()
+        }
+        lane(boarCharge.length, 0.1)
+        lane(boarCharge.length * progress, 0.12 + 0.2 * progress)
+        w.lineStyle(1.5, 0xff8a6a, 0.25 + 0.45 * progress)
+        for (const edge of [-side, side]) {
+          w.lineBetween(foe.x - y * edge, foe.y + x * edge, far.x - y * edge, far.y + x * edge)
+        }
+        w.lineStyle(2.5, 0xffb49c, 0.3 + 0.5 * progress)
+        for (let i = 0; i < 4; i++) {
+          const along = ((i + (b.elapsed * 2) % 1) / 4) * boarCharge.length
+          const tip = { x: foe.x + x * along, y: foe.y + y * along }
+          const back = { x: tip.x - x * 9, y: tip.y - y * 9 }
+          w.lineBetween(back.x - y * 9, back.y + x * 9, tip.x, tip.y)
+          w.lineBetween(back.x + y * 9, back.y - x * 9, tip.x, tip.y)
+        }
       } else if (foe.mode === 'aim' || foe.mode === 'volley') {
         const sentry = foe.kind === 'guard'
         const windup = sentry ? guardRule.windup : archerVolley.windup
         const far = sentry ? guardRule.boltReach : archerVolley.arrowReach
         const progress = foe.mode === 'aim' ? 1 - foe.timer / windup : 1
-        w.lineStyle(2 + 2 * progress, 0xffe08a, 0.2 + 0.5 * progress)
-        w.lineBetween(foe.x, foe.y, foe.x + foe.dir.x * far, foe.y + foe.dir.y * far)
-      }
-      if (foe.kind === 'guard') {
-        // The candle: a flame on the one archer that can be hurt, a dark wick on the rest.
-        const burning = foe === b.lit
-        const flicker = 0.5 + 0.5 * Math.sin(b.elapsed * 14 + foe.tier)
-        if (burning) {
-          w.fillStyle(0xffb03c, 0.22)
-          w.fillCircle(foe.x, foe.y, 44 + 4 * flicker)
-          w.fillStyle(0xffe08a, 1)
-          w.fillCircle(foe.x, foe.y - 34, 7 + 2 * flicker)
-          w.fillStyle(0xffffff, 1)
-          w.fillCircle(foe.x, foe.y - 33, 3)
-        } else {
-          w.fillStyle(0x3a3540, 1)
-          w.fillCircle(foe.x, foe.y - 34, 4)
+        // The line leaves the bow and eases onto the arrow's true path, just
+        // as the arrow will.
+        const from = bow ?? foe
+        const off = { x: from.x - foe.x, y: from.y - foe.y }
+        // A thin warning that swells as the shot nears and nearly goes out
+        // once arrows fly, so that they, not the line, catch the eye.
+        const flying = foe.mode === 'volley'
+        w.lineStyle(flying ? 1 : 1 + 1.5 * progress, 0xffe08a, flying ? 0.12 : 0.12 + 0.3 * progress)
+        w.beginPath().moveTo(from.x, from.y)
+        for (let flown = 17; flown <= loose.join; flown += 17) {
+          w.lineTo(foe.x + foe.dir.x * flown + off.x * astray(flown), foe.y + foe.dir.y * flown + off.y * astray(flown))
+        }
+        w.lineTo(foe.x + foe.dir.x * far, foe.y + foe.dir.y * far).strokePath()
+        // The drawn arrowhead glints brighter as the shot nears.
+        if (foe.mode === 'aim') {
+          glints.push({ ...from, size: 2 + 4 * progress, light: 0.2 + 0.4 * progress, color: sentry ? 0xffb03c : 0xfff0b8 })
         }
       }
+      if (foe.kind === 'guard' && spot && foe === b.lit) {
+        // The candle burns on the one archer that can be hurt.
+        const flicker = 0.5 + 0.5 * Math.sin(b.elapsed * 14 + foe.tier)
+        flames.push({ ...spot, size: 1.5 + 0.25 * flicker, color: 0xffb03c, core: 0xfff3c4 })
+      }
+      // The Warder's lantern burns cold, and goes out while it lies.
+      if (foe.kind === 'sentinel' && spot && foe.mode !== 'down') {
+        const waver = Math.sin(b.elapsed * (7 + 6 * fury))
+        flames.push({ ...spot, size: 1.2 + 0.25 * fury + (0.12 + 0.06 * fury) * waver, ...warderFire[fury] })
+      }
     })
+    // The fallen sink into the ground: wider, flatter, paler, with one last flare.
+    this.fallen.forEach((husk, index) => {
+      const left = husk.life / husk.span
+      const sunk = 1 - left
+      const picture = this.husks[index] ??= this.add.image(0, 0, husk.kind)
+      const pose = {
+        ...husk,
+        scaleX: husk.scaleX * (1 + 0.35 * sunk),
+        scaleY: husk.scaleY * (1 - 0.75 * sunk ** 2),
+        // What was in the air comes down as it falls.
+        y: husk.y + (husk.originY < 0.8 ? husk.reach * sunk : 0),
+      }
+      picture
+        .setTexture(husk.kind)
+        .setVisible(true)
+        .setPosition(pose.x, pose.y)
+        .setRotation(pose.rotation)
+        .setScale(pose.scaleX, pose.scaleY)
+        .setOrigin(pose.originX, pose.originY)
+        .setFlipX(pose.flipX)
+        .setDepth(pose.depth)
+        .setAlpha(left ** 0.7)
+      if (left > 0.6) flare(pose, (left - 0.6) / 0.4)
+      // Dust spreads along the ground under it.
+      w.fillStyle(0xb9ad9c, 0.3 * left)
+      w.fillEllipse(husk.x, husk.y, husk.reach * (1.5 + 2.5 * sunk), husk.reach * (0.5 + 0.8 * sunk))
+      // Splinters fly up and out, then drop.
+      const count = 5 + Math.round(husk.reach / 6)
+      for (let i = 0; i < count; i++) {
+        const turn = (i / count) * 2 * Math.PI + husk.x
+        const far = husk.reach * (0.4 + 1.5 * sunk) * (0.7 + 0.3 * Math.sin(i * 7.3))
+        const rise = Math.sin(sunk * Math.PI) * husk.reach * 0.9
+        splints.push({
+          x: husk.x + Math.cos(turn) * far,
+          y: husk.y - husk.reach * 0.6 + Math.sin(turn) * far * 0.5 - rise,
+          size: (1.5 + (i % 3)) * left,
+          color: splinters[husk.kind],
+        })
+      }
+    })
+    this.husks.forEach((picture, index) => picture.setVisible(index < this.fallen.length))
+    this.flares.forEach((copy, index) => copy.setVisible(index < flared))
     const pulse = 0.5 + 0.5 * Math.sin(b.elapsed * 6)
     // An arrow at the edge of the view points to what matters now: the boss in
     // the court, and in the duel the Duchess.
@@ -564,106 +1071,155 @@ class Arena extends Phaser.Scene {
       w.fillCircle(seed.x, seed.y, 3.5)
     }
     const lady = b.stage === 'duel' ? b.duchess : undefined
+    // The whirl of vines of her storm: four hoops of briar stacked up her
+    // figure, turning against each other. The far half of each is drawn
+    // behind her and the near half in front.
+    const whirl = (pen: Phaser.GameObjects.Graphics, at: Point, near: boolean) => {
+      for (let hoop = 0; hoop < 4; hoop++) {
+        const wide = 62 + hoop * 7
+        const high = wide * 0.42
+        const lift = 34 - hoop * 27
+        const spin = b.elapsed * (6 + hoop * 1.3) * (hoop % 2 ? -1 : 1)
+        pen.lineStyle(5 - hoop * 0.7, hoop % 2 ? 0x9fc38a : 0x4b6b4a, 0.95)
+        for (let strand = 0; strand < 3; strand++) {
+          for (let step = 0; step < 9; step++) {
+            const from = spin + (strand * 2 * Math.PI) / 3 + step * 0.15
+            const to = from + 0.15
+            if (Math.sin(from + 0.075) >= 0 !== near) continue
+            pen.lineBetween(
+              at.x + Math.cos(from) * wide, at.y + lift + Math.sin(from) * high,
+              at.x + Math.cos(to) * wide, at.y + lift + Math.sin(to) * high,
+            )
+          }
+        }
+      }
+    }
+    const storming = lady && b.shielded && b.storm.stage !== 'warn' ? lady : undefined
     if (lady) {
-      const pulse = 0.5 + 0.5 * Math.sin(b.elapsed * 9)
       const { storm } = duelRule
+      // Her anger darkens the ground under her, deeper with every phase.
+      w.fillStyle(0xb02a55, 0.06 * b.duelPhase)
+      w.fillEllipse(lady.x, lady.y + 34, 170, 64)
       if (b.storm.stage === 'warn') {
-        // The storm is coming: a ring closing on her, and the first lines of thorns.
+        // The storm is coming: a ring closing on her, the lanes the first
+        // thorns will take, and leaves drawn in faster and faster.
         const progress = 1 - b.storm.timer / storm.windup
         w.lineStyle(3, 0xff5a7d, 0.5 + 0.4 * progress)
         w.strokeCircle(lady.x, lady.y, 60 + 180 * (1 - progress))
-        w.lineStyle(2, 0xffe08a, 0.15 + 0.4 * progress)
+        w.lineStyle(1 + 2 * progress, 0xff5a7d, 0.12 + 0.4 * progress)
         for (let i = 0; i < storm.thorns; i++) {
           const aim = b.storm.turn + (i / storm.thorns) * Math.PI * 2
           w.lineBetween(lady.x, lady.y, lady.x + Math.cos(aim) * 420, lady.y + Math.sin(aim) * 420)
         }
-      } else if (b.shielded) {
-        // The storm itself: a whirl of vines no spell gets through.
-        w.fillStyle(0x4b6b4a, 0.3)
-        w.fillCircle(lady.x, lady.y, 58)
-        w.lineStyle(6, 0x4b6b4a, 0.95)
-        w.strokeCircle(lady.x, lady.y, 54)
-        w.lineStyle(3, 0x9fc38a, 0.9)
-        for (let i = 0; i < 4; i++) {
-          const from = b.elapsed * 7 + (i * Math.PI) / 2
-          w.beginPath().arc(lady.x, lady.y, 62, from, from + 0.9).strokePath()
+        w.fillStyle(0x9fc38a, 0.8)
+        for (let i = 0; i < 12; i++) {
+          const turn = b.elapsed * (3 + 5 * progress) + i * 0.52
+          const far = 50 + 150 * (1 - progress) * (0.5 + 0.5 * Math.sin(i * 2.4))
+          w.fillCircle(lady.x + Math.cos(turn) * far, lady.y + Math.sin(turn) * far * 0.6, 2.5)
         }
-      } else {
-        w.lineStyle(3, 0xffe08a, 0.3 + 0.3 * pulse)
-        w.strokeCircle(lady.x, lady.y, 50 + 4 * pulse)
+      } else if (storming) {
+        // The storm itself: no spell gets through the vines.
+        w.fillStyle(0x2f4a30, 0.4)
+        w.fillEllipse(lady.x, lady.y + 34, 170, 70)
+        whirl(w, lady, false)
       }
       if (b.volley.warned) {
-        // The thorns will fly along these lines.
+        // The thorns will fly along these lanes; sparks run down them to show the way.
         const { thorns, spread, reach, windup } = duelRule.volley
         const progress = 1 - b.volley.timer / windup
-        w.lineStyle(2 + 2 * progress, 0xffe08a, 0.2 + 0.5 * progress)
         for (let i = 0; i < thorns; i++) {
           const aim = b.volley.facing + ((i - (thorns - 1) / 2) * spread * Math.PI) / 180
-          w.lineBetween(lady.x, lady.y, lady.x + Math.cos(aim) * reach, lady.y + Math.sin(aim) * reach)
+          const cos = Math.cos(aim)
+          const sin = Math.sin(aim)
+          w.lineStyle(2 + 3 * progress, 0xff5a7d, 0.18 + 0.5 * progress)
+          w.lineBetween(lady.x, lady.y, lady.x + cos * reach, lady.y + sin * reach)
+          w.fillStyle(0xffd0da, 0.5 + 0.5 * progress)
+          for (let spark = 0; spark < 3; spark++) {
+            const along = (((b.elapsed * 1.8 + spark / 3) % 1) * reach)
+            w.fillCircle(lady.x + cos * along, lady.y + sin * along, 2 + 2 * progress)
+          }
         }
       }
     }
     // The four columns of the chapel: cover in the duel, rubble once they have taken too much.
-    for (const pillar of b.pillars) {
-      if (pillar.hits > 0) {
-        const worn = 1 - pillar.hits / duelRule.pillar.hits
-        w.fillStyle(0x17131c, 0.6)
-        w.fillCircle(pillar.x + 3, pillar.y + 4, duelRule.pillar.radius)
-        w.fillStyle(0x8f858d, 1)
-        w.fillCircle(pillar.x, pillar.y, duelRule.pillar.radius - 2)
-        w.fillStyle(0xb5aab2, 1)
-        w.fillCircle(pillar.x, pillar.y, duelRule.pillar.radius - 9)
-        // Cracks spread as it takes thorns.
-        w.lineStyle(2, 0x2a2530, 0.9)
-        for (let i = 0; i < Math.ceil(worn * 6); i++) {
-          const turn = i * 1.9 + pillar.x
-          w.lineBetween(pillar.x, pillar.y, pillar.x + Math.cos(turn) * 20, pillar.y + Math.sin(turn) * 20)
-        }
-        if (b.stage === 'duel') {
-          w.lineStyle(2, 0xffe08a, 0.35)
-          w.strokeCircle(pillar.x, pillar.y, duelRule.pillar.radius + 3)
-        }
-      } else {
-        w.fillStyle(0x2a2530, 0.9)
-        w.fillCircle(pillar.x, pillar.y, duelRule.pillar.radius)
-        w.fillStyle(0x5a5058, 1)
-        for (let i = 0; i < 6; i++) {
-          const turn = i * 1.05 + pillar.y
-          w.fillCircle(pillar.x + Math.cos(turn) * 13, pillar.y + Math.sin(turn) * 13, 5)
-        }
+    b.pillars.forEach((pillar, index) => {
+      const standing = pillar.hits > 0
+      const { radius, hits } = duelRule.pillar
+      this.columns[index]
+        .setTexture(standing ? 'pillar' : 'pillar-rubble')
+        .setScale(standing ? 0.5 : 0.42)
+        .setOrigin(standing ? 0.5 : 0.47, standing ? 0.8 : 0.6)
+        .setDepth(nearness(pillar.y + (standing ? 8 : -6)))
+      w.fillStyle(0x0b0910, 0.4)
+      w.fillEllipse(pillar.x + 3, pillar.y + 6, 64, 24)
+      if (standing && b.stage === 'duel') {
+        // A ring on the ground marks cover; its bright part is what the column can still take.
+        w.lineStyle(2, 0xffe08a, 0.18)
+        w.strokeCircle(pillar.x, pillar.y, radius + 8)
+        w.lineStyle(3, 0xffe08a, 0.65)
+        w.beginPath().arc(pillar.x, pillar.y, radius + 8, -Math.PI / 2, -Math.PI / 2 + (2 * Math.PI * pillar.hits) / hits).strokePath()
       }
-    }
+    })
     // Briar patches: a filling ring while they are marked, a thicket once erupted.
     for (const spot of b.patches) {
-      const { radius, windup } = duelRule.patch
+      const { radius, windup, life } = duelRule.patch
+      // The same thorns stand in the same places for the whole life of a patch,
+      // spread evenly over its round. The nearer ones are drawn last.
+      const count = 24
+      const root = (i: number) => {
+        const turn = i * 2.399 + spot.x
+        const far = radius * 0.9 * Math.sqrt((i + 0.5) / count)
+        return { x: spot.x + Math.cos(turn) * far, y: spot.y + Math.sin(turn) * far }
+      }
+      const order = Array.from({ length: count }, (_, i) => i).sort((a, c) => root(a).y - root(c).y)
+      const thorn = (i: number, grown: number) => {
+        const { x, y } = root(i)
+        const tall = (14 + (i % 5) * 5) * grown
+        const lean = Math.sin(b.elapsed * 2 + i) * 2.5 * grown
+        w.fillStyle(i % 3 ? 0x4a2238 : 0x33472f, 1)
+        w.fillTriangle(x - 6, y, x + 6, y, x + lean, y - tall)
+        w.lineStyle(1.5, i % 3 ? 0xb85a7a : 0x9fc38a, 0.9)
+        w.lineBetween(x - 6, y, x + lean, y - tall)
+      }
       if (spot.warn > 0) {
+        // The whole round is marked at once; tips push through one by one,
+        // and it blinks in its last moments.
         const progress = 1 - spot.warn / windup
+        w.fillStyle(0xb02a55, 0.1 + 0.22 * progress)
+        w.fillCircle(spot.x, spot.y, radius)
         w.lineStyle(3, 0xff5a7d, 0.5 + 0.4 * progress)
         w.strokeCircle(spot.x, spot.y, radius)
-        w.fillStyle(0xb02a55, 0.12 + 0.25 * progress)
-        w.fillCircle(spot.x, spot.y, radius * progress)
-      } else {
-        w.fillStyle(0x3d1f33, 0.55)
-        w.fillCircle(spot.x, spot.y, radius)
-        w.lineStyle(3, 0x8d3a5c, 0.9)
-        w.strokeCircle(spot.x, spot.y, radius)
-        w.lineStyle(2, 0xb85a7a, 0.8)
-        for (let i = 0; i < 9; i++) {
-          const turn = i * 0.698 + spot.x
-          w.lineBetween(
-            spot.x + Math.cos(turn) * radius * 0.35, spot.y + Math.sin(turn) * radius * 0.35,
-            spot.x + Math.cos(turn + 0.5) * radius * 0.9, spot.y + Math.sin(turn + 0.5) * radius * 0.9,
-          )
+        for (const i of order) if (i / count < progress) thorn(i, 0.3 * progress)
+        if (progress > 0.75 && Math.floor(b.elapsed * 14) % 2) {
+          w.lineStyle(2, 0xffffff, 0.6)
+          w.strokeCircle(spot.x, spot.y, radius - 4)
         }
+      } else {
+        // The thicket shoots up too tall, settles, and sinks back at the end.
+        const since = life - spot.life
+        const burst = since < 0.3 ? 1 + 0.6 * Math.sin((since / 0.3) * Math.PI) : 1
+        const wilt = Math.min(1, spot.life / 0.6)
+        w.fillStyle(0x3d1f33, 0.55 * wilt)
+        w.fillCircle(spot.x, spot.y, radius)
+        w.lineStyle(3, 0x8d3a5c, 0.9 * wilt)
+        w.strokeCircle(spot.x, spot.y, radius)
+        for (const i of order) thorn(i, burst * wilt)
       }
     }
     while (this.oils.length < b.oils.length) {
       this.oils.push(this.add.image(0, 0, 'oil').setDepth(0.5))
     }
+    // What lies on the ground to be picked up: a painted picture at half its
+    // size, a shadow under it and a soft light of its own colour over it.
+    const lights: { x: number; y: number; reach: number; color: number; light: number }[] = []
     this.oils.forEach((image, index) => {
       const drop = b.oils[index]
       image.setVisible(!!drop)
-      if (drop) image.setPosition(drop.x, drop.y)
+      if (!drop) return
+      image.setPosition(drop.x, drop.y - 2 * Math.sin(b.elapsed * 3 + drop.x)).setScale(0.5)
+      w.fillStyle(0x0b0910, 0.4)
+      w.fillEllipse(drop.x, drop.y + 13, 22, 7)
+      lights.push({ x: drop.x, y: drop.y, reach: 20, color: 0xffb45e, light: 0.16 })
     })
     while (this.chests.length < b.reliquaries.length) {
       this.chests.push(this.add.image(0, 0, 'reliquary').setDepth(0.6))
@@ -671,7 +1227,12 @@ class Arena extends Phaser.Scene {
     this.chests.forEach((image, index) => {
       const chest = b.reliquaries[index]
       image.setVisible(!!chest)
-      if (chest) image.setPosition(chest.x, chest.y).setScale(1 + 0.08 * Math.sin(b.elapsed * 5))
+      if (!chest) return
+      const beat = Math.sin(b.elapsed * 5)
+      image.setPosition(chest.x, chest.y).setScale(0.5 * (1 + 0.06 * beat))
+      w.fillStyle(0x0b0910, 0.45)
+      w.fillEllipse(chest.x, chest.y + 17, 40, 11)
+      lights.push({ x: chest.x, y: chest.y, reach: 30 + 4 * beat, color: 0xffe08a, light: 0.16 })
     })
     while (this.embers.length < b.embers.length) {
       this.embers.push(this.add.image(0, 0, 'ember').setDepth(0.5))
@@ -679,12 +1240,51 @@ class Arena extends Phaser.Scene {
     this.embers.forEach((image, index) => {
       const ember = b.embers[index]
       image.setVisible(!!ember)
-      if (ember)
-        image
-          .setPosition(ember.x, ember.y)
-          .setScale(1 + 0.12 * Math.sin(b.elapsed * 6 + ember.x))
+      if (!ember) return
+      const beat = Math.sin(b.elapsed * 6 + ember.x)
+      image.setPosition(ember.x, ember.y - 1.5 * beat).setScale(0.5 * (1 + 0.1 * beat))
+      lights.push({ x: ember.x, y: ember.y, reach: 13 + 2 * beat, color: 0xffb45e, light: 0.2 })
     })
     const g = this.effects.clear()
+    const l = this.shine.clear()
+    for (const glow of lights) {
+      // Many faint rings one inside another fade out softly at the edge.
+      l.fillStyle(glow.color, glow.light * 0.3)
+      for (let ring = 1; ring <= 6; ring++) l.fillCircle(glow.x, glow.y, (glow.reach * ring) / 6)
+    }
+    if (storming) whirl(g, storming, true)
+    for (const spark of sparks) {
+      l.fillStyle(0xffe9b8, 0.9)
+      l.fillCircle(spark.x, spark.y, spark.size * 2)
+      g.fillStyle(0xffffff, 1)
+      g.fillCircle(spark.x, spark.y, spark.size)
+    }
+    for (const splint of splints) {
+      g.fillStyle(splint.color, 1)
+      g.fillCircle(splint.x, splint.y, splint.size)
+    }
+    for (const bar of bars) {
+      g.fillStyle(0x17131c, 0.8)
+      g.fillRect(bar.x - bar.span / 2 - 1, bar.y - 1, bar.span + 2, 7)
+      g.fillStyle(bar.color, 1)
+      g.fillRect(bar.x - bar.span / 2, bar.y, bar.span * bar.left, 5)
+      bar.pips.forEach((color, i) => {
+        const x = bar.x + (i - (bar.pips.length - 1) / 2) * 12
+        g.fillStyle(0x17131c, 0.8)
+        g.fillCircle(x, bar.y + 13, 5)
+        g.fillStyle(color, 1)
+        g.fillCircle(x, bar.y + 13, 3.5)
+      })
+    }
+    for (const flame of flames) {
+      // Rings of light laid one over another, brightest at the wick.
+      for (const reach of [22, 16, 11, 7, 4]) {
+        l.fillStyle(flame.color, 0.13)
+        l.fillCircle(flame.x, flame.y - 2, reach * flame.size)
+      }
+      g.fillStyle(flame.core, 1)
+      g.fillCircle(flame.x, flame.y - 2, 2.5 * flame.size)
+    }
     const flies = b.spells.fireflies && b.stats('fireflies')
     if (flies) {
       g.lineStyle(1, 0xd8f59a, 0.12)
@@ -699,22 +1299,87 @@ class Arena extends Phaser.Scene {
         g.fillCircle(x, y, 4)
       }
     }
-    g.lineStyle(2, 0xf3ead2, 1)
+    for (const glint of glints) {
+      l.fillStyle(glint.color, glint.light)
+      l.fillCircle(glint.x, glint.y, glint.size)
+      l.fillCircle(glint.x, glint.y, glint.size * 0.5)
+    }
     for (const arrow of b.arrows) {
-      g.lineBetween(arrow.x - arrow.vx * 0.05, arrow.y - arrow.vy * 0.05, arrow.x, arrow.y)
+      const speed = Math.hypot(arrow.vx, arrow.vy)
+      const ux = arrow.vx / speed
+      const uy = arrow.vy / speed
+      if (arrow.by === 'thorn') {
+        // A thorn of the Duchess: a dark barb with a pale edge, a red-hot tip
+        // and a faint streak behind it.
+        const { x, y } = arrow
+        g.lineStyle(2, 0xff5a7d, 0.25)
+        g.lineBetween(x - ux * 44, y - uy * 44, x - ux * 14, y - uy * 14)
+        g.fillStyle(0x3f5a3e, 1)
+        g.fillTriangle(x + ux * 8, y + uy * 8, x - ux * 14 - uy * 4.5, y - uy * 14 + ux * 4.5, x - ux * 14 + uy * 4.5, y - uy * 14 - ux * 4.5)
+        g.lineStyle(1.5, 0x9fc38a, 1)
+        g.lineBetween(x - ux * 14 - uy * 4.5, y - uy * 14 + ux * 4.5, x + ux * 8, y + uy * 8)
+        l.fillStyle(0xff5a7d, 0.55)
+        l.fillCircle(x + ux * 6, y + uy * 6, 4.5)
+        continue
+      }
+      const flown = speed * ((arrow.by === 'bolt' ? guardRule.boltReach / guardRule.boltSpeed : archerVolley.arrowReach / archerVolley.arrowSpeed) - arrow.life)
+      // A new arrow is matched to the archer standing where its flight began.
+      let nock = this.nocked.get(arrow)
+      if (!nock) {
+        const start = { x: arrow.x - ux * flown, y: arrow.y - uy * flown }
+        nock = { x: 0, y: 0 }
+        for (const [foe, bow] of bows) {
+          if (Math.hypot(foe.x - start.x, foe.y - start.y) > 12) continue
+          nock = { x: bow.x - foe.x, y: bow.y - foe.y }
+          this.loosedAt.set(foe, b.elapsed)
+        }
+        this.nocked.set(arrow, nock)
+      }
+      const x = arrow.x + nock.x * astray(flown)
+      const y = arrow.y + nock.y * astray(flown)
+      const fiery = arrow.by === 'bolt'
+      // A long streak that thins out behind, a pale shaft on a dark edge so
+      // that it shows on any ground, two feathers and a broad bright head.
+      // The court archer's single arrow is half as large again as a bolt.
+      const streak = fiery ? 0xffb03c : 0xfff6dc
+      const big = fiery ? 1 : 1.5
+      const back = (far: number, aside = 0) => [x - ux * far * big - uy * aside * big, y - uy * far * big + ux * aside * big] as const
+      for (const [from, to, width, light] of fiery
+        ? [[24, 48, 3, 0.45], [48, 76, 2.5, 0.25], [76, 108, 2, 0.1]]
+        : [[24, 50, 4, 0.55], [50, 84, 3, 0.35], [84, 124, 2.5, 0.2], [124, 170, 2, 0.08]]) {
+        // The streak never reaches back past the bow the arrow has just left.
+        if (flown <= from * big) break
+        const end = Math.min(to, flown / big)
+        g.lineStyle(width, streak, light)
+        g.lineBetween(...back(from), ...back(end))
+      }
+      g.lineStyle(5 * big, 0x17131c, 0.55)
+      g.lineBetween(...back(25), ...back(-4))
+      g.lineStyle(3 * big, 0xf3e6c4, 1)
+      g.lineBetween(...back(24), ...back(0))
+      g.lineStyle(2 * big, 0xffffff, 0.95)
+      for (const side of [-1, 1]) g.lineBetween(...back(23), ...back(30, 5 * side))
+      g.fillStyle(fiery ? 0xfff3c4 : 0xffffff, 1)
+      g.fillTriangle(...back(-9), ...back(3, 5), ...back(3, -5))
+      for (const reach of fiery ? [10, 6] : [20, 13, 7]) {
+        l.fillStyle(streak, 0.2)
+        l.fillCircle(...back(-3), reach)
+      }
+      if (fiery) {
+        // A bolt of the Candle Guard carries the candle's fire on its head.
+        const waver = 1 + 0.2 * Math.sin(b.elapsed * 40 + arrow.x)
+        for (const reach of [16, 11, 6]) {
+          l.fillStyle(0xffb03c, 0.22)
+          l.fillCircle(x + ux * 2, y + uy * 2, reach * waver)
+        }
+      }
     }
     for (const { event, life, span } of this.pictures) {
       const fade = life / span
       if (event.type === 'kill') {
-        // A puff of thorns where a foe was banished.
+        // A ring of light where a foe was banished; the foe itself falls in splinters.
         g.lineStyle(2, 0xffdb93, 0.8 * fade)
         g.strokeCircle(event.at.x, event.at.y, 8 + (1 - fade) * 22)
-        g.fillStyle(0xbe8265, fade)
-        for (let i = 0; i < 5; i++) {
-          const turn = i * 1.257 + event.at.x
-          const far = 6 + (1 - fade) * 26
-          g.fillCircle(event.at.x + Math.cos(turn) * far, event.at.y + Math.sin(turn) * far, 3 * fade)
-        }
       } else if (event.type === 'level') {
         g.lineStyle(4, 0xe7bd78, fade)
         g.strokeCircle(b.player.x, b.player.y, 24 + (1 - fade) * 90)
@@ -740,11 +1405,30 @@ class Arena extends Phaser.Scene {
         g.lineStyle(2, 0xffd27a, fade)
         g.strokeCircle(event.at.x, event.at.y, event.radius * (0.5 + 0.5 * (1 - fade)))
       } else if (event.type === 'split') {
-        // Stone dust where a guardian broke apart.
+        // A guardian breaks along its seam: a flash of the gold inside it,
+        // cracks of light, stone dust and lumps of rock thrown out and down.
+        const { x, y } = event.at
+        const progress = 1 - fade
+        const big = 1.4 - event.tier * 0.35
+        for (const wide of [46, 30, 16]) {
+          l.fillStyle(0xffd27a, 0.2 * fade ** 2)
+          l.fillCircle(x, y, wide * big)
+        }
         g.fillStyle(0xa39da6, 0.3 * fade)
-        g.fillCircle(event.at.x, event.at.y, 30 + (1 - fade) * 60)
-        g.lineStyle(4, 0xffd27a, fade)
-        g.strokeCircle(event.at.x, event.at.y, 20 + (1 - fade) * 80)
+        g.fillCircle(x, y, (30 + progress * 60) * big)
+        g.lineStyle(3, 0xffd27a, fade)
+        for (let i = 0; i < 7; i++) {
+          const turn = i * 0.9 + x
+          const far = (20 + progress * 55) * big
+          g.lineBetween(x + Math.cos(turn) * far * 0.4, y + Math.sin(turn) * far * 0.4, x + Math.cos(turn) * far, y + Math.sin(turn) * far)
+        }
+        for (let i = 0; i < 12; i++) {
+          const turn = i * 0.52 + y
+          const far = (14 + progress * 80 * (0.6 + 0.4 * Math.sin(i * 5.1))) * big
+          const rise = Math.sin(progress * Math.PI) * 34 * big
+          g.fillStyle(i % 2 ? 0xb1acb4 : 0x7b7580, 1)
+          g.fillCircle(x + Math.cos(turn) * far, y + Math.sin(turn) * far * 0.6 - rise, (2.5 + (i % 3) * 1.5) * big * (0.4 + 0.6 * fade))
+        }
       } else if (event.type === 'fall' || event.type === 'rise') {
         g.lineStyle(4, 0xbfe3ff, fade)
         g.strokeCircle(event.at.x, event.at.y, event.type === 'fall' ? 46 + (1 - fade) * 50 : 96 - (1 - fade) * 50)
@@ -754,20 +1438,59 @@ class Arena extends Phaser.Scene {
       } else if (event.type === 'erupt') {
         g.lineStyle(5, 0xff5a7d, fade)
         g.strokeCircle(event.at.x, event.at.y, event.radius * (0.7 + 0.3 * (1 - fade)))
+        l.fillStyle(0xff5a7d, 0.3 * fade)
+        l.fillCircle(event.at.x, event.at.y, event.radius * 0.9)
       } else if (event.type === 'phase' && lady) {
         g.lineStyle(6, 0xff5a7d, fade)
         g.strokeCircle(lady.x, lady.y, 60 + (1 - fade) * 260)
       } else if (event.type === 'absorb') {
-        // A briarling dragged into the Briar Mass.
-        g.lineStyle(4, 0xbe8265, 0.9 * fade)
-        g.lineBetween(event.from.x, event.from.y, event.to.x, event.to.y)
-        g.lineStyle(3, 0xff9d6b, fade)
-        g.strokeCircle(event.to.x, event.to.y, 40 + (1 - fade) * 40)
+        // A briarling dragged into the Briar Mass: a root lashes out to it and
+        // is reeled back in with the catch.
+        const { from, to } = event
+        const reach = fade
+        const tip = { x: to.x + (from.x - to.x) * reach, y: to.y + (from.y - to.y) * reach }
+        g.lineStyle(6, 0x63394a, 1)
+        g.lineBetween(to.x, to.y, tip.x, tip.y)
+        g.lineStyle(2.5, 0xbe8265, 1)
+        g.lineBetween(to.x, to.y, tip.x, tip.y)
+        g.fillStyle(0xbe8265, 1)
+        g.fillCircle(tip.x, tip.y, 6 * (0.5 + 0.5 * fade))
+        l.fillStyle(0xff9d6b, 0.18 * fade)
+        l.fillCircle(to.x, to.y, 24 + (1 - fade) * 20)
       } else if (event.type === 'mend') {
-        // The golden thread from a moth to the foe it mends.
-        g.lineStyle(2.5, 0xffe08a, 0.8 * fade)
-        g.lineBetween(event.from.x, event.from.y, event.to.x, event.to.y)
-        g.strokeCircle(event.to.x, event.to.y, 10 + (1 - fade) * 10)
+        // A moth mends: motes of golden dust drift down an arc from it to the
+        // foe, which glows and sheds sparks upward.
+        const from = { x: event.from.x, y: event.from.y - 26 }
+        const { to } = event
+        const progress = 1 - fade
+        const along = (t: number) => ({
+          x: from.x + (to.x - from.x) * t,
+          y: from.y + (to.y - from.y) * t - Math.sin(t * Math.PI) * 16,
+        })
+        g.lineStyle(1, 0xffe08a, 0.3 * fade)
+        for (let i = 0; i < 8; i++) {
+          const a = along(i / 8)
+          const c = along((i + 1) / 8)
+          g.lineBetween(a.x, a.y, c.x, c.y)
+        }
+        for (let i = 0; i < 9; i++) {
+          const t = progress * 1.5 - i * 0.07
+          if (t <= 0 || t >= 1) continue
+          const mote = along(t)
+          const drift = Math.sin(b.elapsed * 20 + i * 3) * 2.5
+          l.fillStyle(0xffe08a, 0.75)
+          l.fillCircle(mote.x + drift, mote.y, 4 - i * 0.3)
+          g.fillStyle(0xfff6d8, 1)
+          g.fillCircle(mote.x + drift, mote.y, 1.4)
+        }
+        for (const wide of [20, 12]) {
+          l.fillStyle(0xffe08a, 0.28 * fade)
+          l.fillCircle(to.x, to.y, wide + 6 * progress)
+        }
+        g.fillStyle(0xfff6d8, fade)
+        for (let i = 0; i < 4; i++) {
+          g.fillCircle(to.x + (i - 1.5) * 7, to.y - 4 - progress * (16 + i * 5), 1.6)
+        }
       } else if (event.type === 'open') {
         g.lineStyle(3, 0xffe08a, fade)
         g.strokeCircle(event.at.x, event.at.y, 14 + (1 - fade) * 40)
@@ -775,11 +1498,44 @@ class Arena extends Phaser.Scene {
         g.lineStyle(2.5, 0xa9efd9, fade)
         g.strokeCircle(b.player.x, b.player.y, 20 + (1 - fade) * 18)
       } else if (event.type === 'slash') {
+        // The reach of the swing shows faintly on the ground. Over it a bright
+        // crescent sweeps from one edge to the other and trails light behind.
         const { at, facing, range, arc } = event
-        g.fillStyle(0xcfd8ff, 0.4 * fade)
-        g.slice(at.x, at.y, range, facing - arc, facing + arc).fillPath()
+        const progress = 1 - fade
+        w.fillStyle(0xcfd8ff, 0.16 * fade)
+        w.slice(at.x, at.y, range, facing - arc, facing + arc).fillPath()
+        const swept = 1 - (1 - Math.min(1, progress / 0.6)) ** 2
+        const edge = facing - arc + 2 * arc * swept
+        const tail = 2 * arc * swept
+        const inner = Math.max(18, range * 0.38)
+        // Three crescents of light, each shorter and so brighter towards the
+        // blade. A crescent is full width at the blade and thins to the rim.
+        for (const share of [1, 0.6, 0.3]) {
+          const rim: Phaser.Math.Vector2[] = []
+          const hollow: Phaser.Math.Vector2[] = []
+          for (let i = 0; i <= 16; i++) {
+            const back = i / 16
+            const turn = edge - tail * share * back
+            const near = inner + (range - inner) * back ** 0.7
+            rim.push(new Phaser.Math.Vector2(at.x + Math.cos(turn) * range, at.y + Math.sin(turn) * range))
+            hollow.unshift(new Phaser.Math.Vector2(at.x + Math.cos(turn) * near, at.y + Math.sin(turn) * near))
+          }
+          l.fillStyle(0xa9c0ff, 0.3 * fade)
+          l.fillPoints([...rim, ...hollow], true)
+        }
+        const cos = Math.cos(edge)
+        const sin = Math.sin(edge)
+        g.lineStyle(3, 0xffffff, fade)
+        g.lineBetween(at.x + cos * inner, at.y + sin * inner, at.x + cos * range, at.y + sin * range)
         g.lineStyle(2.5, 0xf2f5ff, fade)
-        g.beginPath().arc(at.x, at.y, range, facing - arc, facing + arc).strokePath()
+        g.beginPath().arc(at.x, at.y, range, edge - tail * 0.6, edge).strokePath()
+        // Sparks fly off the tip of the blade.
+        for (let i = 0; i < 4; i++) {
+          const turn = edge - i * 0.07
+          const far = range + 4 + i * 5 * progress
+          l.fillStyle(0xffffff, fade * (1 - i / 4))
+          l.fillCircle(at.x + Math.cos(turn) * far, at.y + Math.sin(turn) * far, 2.4 - i * 0.45)
+        }
       } else if (event.type === 'block' || event.type === 'crumble') {
         // Stone dust where a column took a thorn, more when it falls.
         g.fillStyle(0xb5aab2, 0.5 * fade)
@@ -788,28 +1544,69 @@ class Arena extends Phaser.Scene {
         g.lineStyle(4, 0xd877e6, fade)
         g.strokeCircle(event.at.x, event.at.y, 80 - (1 - fade) * 50)
       } else if (event.type === 'toll') {
-        const radius = event.radius * (0.35 + 0.65 * (1 - fade))
-        g.fillStyle(0xe7bd78, 0.12 * fade)
-        g.fillCircle(event.at.x, event.at.y, radius)
-        g.lineStyle(3, 0xe7bd78, fade)
-        g.strokeCircle(event.at.x, event.at.y, radius)
+        // The stroke flashes, then a heavy wave rolls out to the edge of its
+        // reach with two fainter echoes behind, raising dust along its front.
+        const { x, y } = event.at
+        const progress = 1 - fade
+        const front = event.radius * (1 - (1 - progress) ** 3)
+        l.fillStyle(0xffd27a, 0.25 * fade ** 3)
+        l.fillCircle(x, y, event.radius * 0.6)
+        w.fillStyle(0xe7bd78, 0.1 * fade)
+        w.fillCircle(x, y, front)
+        for (let i = 0; i < 3; i++) {
+          const since = progress - i * 0.16
+          if (since <= 0) continue
+          g.lineStyle(1 + (7 - i * 2.5) * fade, i ? 0xe7bd78 : 0xffe3a8, fade * (1 - i * 0.3))
+          g.strokeCircle(x, y, event.radius * (1 - (1 - since) ** 3))
+        }
+        for (let i = 0; i < 16; i++) {
+          const turn = (i / 16) * 2 * Math.PI + x
+          const cos = Math.cos(turn)
+          const sin = Math.sin(turn)
+          w.fillStyle(0xb9ad9c, 0.3 * fade)
+          w.fillCircle(x + cos * front, y + sin * front, 3 + 4 * progress)
+          if (i % 2) continue
+          l.lineStyle(2, 0xffd27a, 0.6 * fade)
+          l.lineBetween(x + cos * front * 0.8, y + sin * front * 0.8, x + cos * front * 0.97, y + sin * front * 0.97)
+        }
       }
     }
-    g.lineStyle(1.5, b.immunity > 0 ? 0xff9c7b : 0xa2ebc4, 0.8)
-    g.strokeCircle(b.player.x, b.player.y, 20)
-    if (this.flash && this.flash.life > 0) {
-      const { from, to } = this.flash.shot
-      const fade = this.flash.life / 0.17
-      const progress = 1 - fade
-      g.fillStyle(0xe8c787, fade)
-      for (let i = 0; i < 6; i++) {
-        const t = Math.max(0, Math.min(1, progress * 1.6 - i * 0.07))
-        const x = from.x + (to.x - from.x) * t
-        const y = from.y + (to.y - from.y) * t - Math.sin(t * Math.PI) * 8
-        g.fillCircle(x, y, 3.6 - i * 0.45)
+    for (const { shot, life } of this.bolts) {
+      // Witchfire leaps from what the hero holds, not from under their feet:
+      // a bright drop with a flickering tail that bursts into sparks on the foe.
+      const { to } = shot
+      const from = this.hand
+      const progress = 1 - life / bolt.life
+      const at = (t: number) => ({
+        x: from.x + (to.x - from.x) * t,
+        y: from.y + (to.y - from.y) * t - Math.sin(t * Math.PI) * 8,
+      })
+      if (progress < bolt.flight) {
+        const flown = progress / bolt.flight
+        for (let i = 7; i >= 0; i--) {
+          const t = flown - i * 0.05
+          if (t < 0) continue
+          const spot = at(t)
+          const flicker = 1 + 0.25 * Math.sin(b.elapsed * 90 + i * 2)
+          l.fillStyle(i ? 0xff9a3c : 0xffc46b, i ? 0.5 * (1 - i / 8) : 0.6)
+          l.fillCircle(spot.x, spot.y, (i ? 5 - i * 0.5 : 8) * flicker)
+        }
+        const head = at(flown)
+        g.fillStyle(0xfff3c4, 1)
+        g.fillCircle(head.x, head.y, 3)
+      } else {
+        const burst = (progress - bolt.flight) / (1 - bolt.flight)
+        l.fillStyle(0xffb45e, 0.55 * (1 - burst))
+        l.fillCircle(to.x, to.y, 7 + burst * 11)
+        g.lineStyle(2, 0xffdb93, 1 - burst)
+        g.strokeCircle(to.x, to.y, 5 + burst * 14)
+        for (let i = 0; i < 7; i++) {
+          const turn = (i / 7) * 2 * Math.PI + to.x
+          const far = 5 + burst * 17
+          g.fillStyle(0xfff3c4, 1 - burst)
+          g.fillCircle(to.x + Math.cos(turn) * far, to.y + Math.sin(turn) * far, 2 * (1 - burst) + 0.4)
+        }
       }
-      g.lineStyle(1.5, 0xffdb93, fade)
-      g.strokeCircle(to.x, to.y, 4 + progress * 8)
     }
     // The fallen Warder: a ring on the ground closes as the moment of its rising nears.
     if (lord?.mode === 'down') {
@@ -822,13 +1619,6 @@ class Arena extends Phaser.Scene {
       g.beginPath()
       g.arc(lord.x, lord.y, 46, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * (1 - left))
       g.strokePath()
-    }
-    // A pale ring marks the boss among the crowd.
-    if (lord && lord.mode !== 'down') {
-      g.lineStyle(2, 0xf4f1e6, 0.35 + 0.3 * pulse)
-      for (const foe of b.foes) {
-        if (foe.kind === lord.kind && (foe.kind !== 'guard' || foe === b.lit)) g.strokeCircle(foe.x, foe.y, b.reach(foe) + 10)
-      }
     }
     // First-run tips, remembered in the save as soon as each is learned.
     const copy = messages[language]
@@ -1160,12 +1950,18 @@ class Arena extends Phaser.Scene {
   }
 }
 
-// The picture of a spell or relic, in its own colour.
+// The painted picture of every spell and relic, by its id.
+const iconPictures = import.meta.glob<string>('./sprites/icons/*.webp', { eager: true, import: 'default' })
+
+// The picture of a spell or relic.
 function icon(id: SpellId | RelicId) {
   const picture = document.createElement('i')
   picture.className = 'icon'
-  picture.style.color = glyphs[id].color
-  picture.innerHTML = iconMarkup(id)
+  const image = document.createElement('img')
+  image.src = iconPictures[`./sprites/icons/${id}.webp`]
+  image.alt = ''
+  image.draggable = false
+  picture.append(image)
   return picture
 }
 

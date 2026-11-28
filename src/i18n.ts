@@ -20,7 +20,7 @@ const en = {
     ember: 'Banished foes leave embers. Walk over one to gather it.',
     cards: 'A new level. Choose a card with a click or with keys 1, 2, 3.',
     boar: 'A red lane marks a boar’s charge. Step out of it.',
-    archer: 'A pale line shows where an archer’s arrows will fly. Step aside.',
+    archer: 'A pale line shows where an archer’s arrow will fly. Step aside.',
     chest: 'A marked briarling left a reliquary. Walk up to it to choose a relic.',
   },
   difficultyLabel: 'Difficulty',
@@ -43,7 +43,7 @@ const en = {
   heroLine: (name: string) => `Hero: ${name}.`,
   heroes: {
     warden: { name: 'Dawn Warden', gift: 'Every third spark leaps to a nearby foe.' },
-    duelist: { name: 'Duelist', gift: 'Moves faster and aims the blade by walking.' },
+    duelist: { name: 'Duelist', gift: 'Moves faster than the others.' },
     ringer: { name: 'Bellringer', gift: 'The toll throws foes much farther back.' },
   },
   briarling: 'Briarling',
@@ -142,7 +142,7 @@ const en = {
   },
   spells: {
     witchfire: { name: 'Witchfire', about: 'A spark at the nearest foe.' },
-    moonblade: { name: 'Moon Blade', about: 'Cuts every foe ahead of you. Aim by moving.' },
+    moonblade: { name: 'Moon Blade', about: 'Swings at the nearest foe and cuts every foe beside it.' },
     toll: { name: 'Funeral Toll', about: 'Strikes all around you and pushes foes back.' },
     seeds: { name: 'Fire Seeds', about: 'Fall on your path as you walk and burst under foes.' },
     fireflies: { name: 'Firefly Spirits', about: 'Circle you and sting whatever they cross.' },
@@ -194,7 +194,7 @@ const ru: typeof en = {
     ember: 'Изгнанные враги оставляют угольки. Пройди по угольку, чтобы подобрать его.',
     cards: 'Новый уровень. Выбери карточку щелчком или клавишами 1, 2, 3.',
     boar: 'Красная полоса отмечает рывок вепря. Уйди с неё.',
-    archer: 'Светлая линия показывает, куда полетят стрелы лучника. Отойди в сторону.',
+    archer: 'Светлая линия показывает, куда полетит стрела лучника. Отойди в сторону.',
     chest: 'Меченый корневик оставил реликварий. Подойди к нему, чтобы выбрать реликвию.',
   },
   difficultyLabel: 'Сложность',
@@ -219,7 +219,7 @@ const ru: typeof en = {
   heroLine: name => `Герой: ${name}.`,
   heroes: {
     warden: { name: 'Дозорная', gift: 'Каждая третья искра перескакивает на соседнего врага.' },
-    duelist: { name: 'Дуэлянт', gift: 'Двигается быстрее и направляет клинок шагом.' },
+    duelist: { name: 'Дуэлянт', gift: 'Двигается быстрее остальных.' },
     ringer: { name: 'Звонарь', gift: 'Звон отбрасывает врагов гораздо дальше.' },
   },
   briarling: 'Корневик',
@@ -318,7 +318,7 @@ const ru: typeof en = {
   },
   spells: {
     witchfire: { name: 'Ведьмин огонь', about: 'Искра в ближайшего врага.' },
-    moonblade: { name: 'Лунный клинок', about: 'Рассекает всех врагов перед тобой. Целься движением.' },
+    moonblade: { name: 'Лунный клинок', about: 'Бьёт в сторону ближайшего врага и рассекает всех рядом с ним.' },
     toll: { name: 'Погребальный звон', about: 'Бьёт вокруг тебя и отталкивает врагов.' },
     seeds: { name: 'Огненные семена', about: 'Падают на твой путь при ходьбе и взрываются под врагами.' },
     fireflies: { name: 'Духи-светляки', about: 'Кружат вокруг тебя и жалят всех, кого заденут.' },

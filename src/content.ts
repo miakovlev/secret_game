@@ -32,7 +32,7 @@ export type SpellId = (typeof spellIds)[number]
 export const spells: Record<SpellId, Stats> = {
   // A spark at the nearest foe in range.
   witchfire: { cooldown: 0.19, damage: 1, range: 145, arc: 0, knockback: 0, spin: 0 },
-  // A swing that cuts every foe ahead of the hero.
+  // A swing at the nearest foe that cuts every foe beside it.
   moonblade: { cooldown: 0.7, damage: 5, range: 105, arc: 60, knockback: 0, spin: 0 },
   // A bell stroke that hurts and pushes back every foe around the hero.
   toll: { cooldown: 1, damage: 5, range: 100, arc: 0, knockback: 60, spin: 0 },
@@ -253,9 +253,10 @@ export const duelRule = {
 export const boarCharge = { trigger: 250, windup: 0.9, speed: 430, length: 360, rest: 1.3, width: 44 }
 
 // The archer aims within `range`, warns for `windup` seconds and then looses
-// `arrows` arrows, one per `interval`. An arrow wounds within `hit` pixels.
+// `arrows` arrows, one per `interval`: a single heavy one as it stands. An
+// arrow wounds within `hit` pixels.
 export const archerVolley = {
-  range: 340, windup: 0.8, arrows: 3, interval: 0.2, reload: 2.4,
+  range: 340, windup: 0.8, arrows: 1, interval: 0.2, reload: 2.4,
   arrowSpeed: 330, arrowReach: 480, hit: 14,
 }
 

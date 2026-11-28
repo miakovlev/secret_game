@@ -105,18 +105,12 @@ test('storage failures allow the game to continue', () => {
 // --- Icons.
 
 test('every spell and relic has its own icon', async () => {
-  const { glyphs, iconMarkup } = await import('../src/icons.ts')
+  const { existsSync, readdirSync } = await import('node:fs')
   const { spellIds, relicIds } = await import('../src/content.ts')
   const ids = [...spellIds, ...relicIds]
-  assert.deepEqual(Object.keys(glyphs).sort(), [...ids].sort())
-  const pictures = ids.map(id => iconMarkup(id))
-  assert.equal(new Set(pictures).size, ids.length)
-  for (const [index, picture] of pictures.entries()) {
-    assert.match(picture, /^<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">.+<\/svg>$/)
-    assert.match(glyphs[ids[index]].color, /^#[0-9a-f]{6}$/)
-    // Nothing but shapes: no scripts, links or text.
-    assert.doesNotMatch(picture, /<(script|a|text|image|use|foreignObject)\b|href|NaN|undefined/)
-  }
+  const folder = new URL('../src/sprites/icons/', import.meta.url)
+  for (const id of ids) assert.ok(existsSync(new URL(`${id}.webp`, folder)), id)
+  assert.deepEqual(readdirSync(folder).sort(), ids.map(id => `${id}.webp`).sort())
   // The names shown beside the icons exist in both languages.
   for (const lang of ['en', 'ru']) {
     for (const id of spellIds) assert.ok(messages[lang].spells[id].name)

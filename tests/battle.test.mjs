@@ -470,7 +470,7 @@ test('range, rate and damage upgrades each change the witchfire', () => {
   assert.ok(Math.abs(hot.health / plain.health - gain) < 1e-6)
 })
 
-test('the moon blade cuts along the last direction of movement, even after stopping', () => {
+test('the moon blade turns to the nearest foe in reach, and cuts the way last walked when none is near', () => {
   const b = playing()
   b.spells.witchfire.range = 0
   learn(b, 'moonblade')
@@ -478,24 +478,31 @@ test('the moon blade cuts along the last direction of movement, even after stopp
   advance(b, 6, -1, 0)
   advance(b, 6)
   const { range, arc, damage } = spells.moonblade
-  const ahead = dummy(b, -range + 10)
-  const second = dummy(b, -40, 20)
-  const behind = dummy(b, range - 10)
-  const beside = dummy(b, 0, -40)
-  const beyond = dummy(b, -range - 10)
-  b.timers.moonblade = 0
-  const [slash] = b.step(0, 0, 0)
-  assert.deepEqual(slash, {
+  const swing = () => {
+    b.timers.moonblade = 0
+    return b.step(0, 0, 0)[0]
+  }
+  // Nobody stands within reach: the swing follows the walk to the left.
+  const beyond = dummy(b, range + 10)
+  assert.deepEqual(swing(), {
     type: 'slash', at: { ...b.player }, facing: Math.PI, range, arc: (arc * Math.PI) / 180,
   })
-  assert.deepEqual([ahead, second, behind, beside, beyond].map(hurt), [damage, damage, 0, 0, 0])
+  assert.equal(hurt(beyond), 0)
+
+  // The warden still faces left, yet the blade turns to the nearest foe, behind them.
+  const near = dummy(b, 40)
+  const second = dummy(b, range - 10, 20)
+  const opposite = dummy(b, -60)
+  const beside = dummy(b, 0, -80)
+  assert.equal(swing().facing, 0)
+  assert.equal(b.facing, Math.PI)
+  assert.deepEqual([near, second, opposite, beside, beyond].map(hurt), [damage, damage, 0, 0, 0])
 
   // A wider swing reaches the foe at the warden's side.
   b.spells.moonblade.arc = 95
-  b.timers.moonblade = 0
-  b.step(0, 0, 0)
+  swing()
   assert.equal(hurt(beside), damage)
-  assert.equal(hurt(behind), 0)
+  assert.equal(hurt(opposite), 0)
 })
 
 test('the funeral toll hurts and pushes back every foe inside its radius only', () => {
@@ -1960,8 +1967,9 @@ test('a blessed moon blade leaves a trail that keeps cutting where the swing was
     const b = hero('duelist')
     if (blessed) b.blessed.moonblade = true
     b.armor = Infinity
-    const ahead = dummy(b, spells.moonblade.range - 20)
-    const behind = dummy(b, -40)
+    // The nearer foe draws the swing; the farther one stands behind it.
+    const ahead = dummy(b, 40)
+    const behind = dummy(b, -(spells.moonblade.range - 20))
     b.step(0, 0, 0)
     // Stop the blade from swinging again, then walk away from the place of the swing.
     b.timers.moonblade = 99

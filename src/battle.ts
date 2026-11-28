@@ -1076,11 +1076,21 @@ export class Battle {
         }
       } else if (id === 'moonblade') {
         const arc = (stats.arc * Math.PI) / 180
-        struck = open.filter(foe => inSwing(foe, at, this.facing, stats.range, arc))
-        events.push({ type: 'slash', at, facing: this.facing, range: stats.range, arc })
+        // The blade turns to the nearest foe within its reach; with none there
+        // it cuts the way the hero last walked.
+        let aim = this.facing
+        let nearest = stats.range
+        for (const foe of open) {
+          if (reach(foe) < nearest) {
+            aim = Math.atan2(foe.y - at.y, foe.x - at.x)
+            nearest = reach(foe)
+          }
+        }
+        struck = open.filter(foe => inSwing(foe, at, aim, stats.range, arc))
+        events.push({ type: 'slash', at, facing: aim, range: stats.range, arc })
         if (this.blessed.moonblade) {
           const { life, beat } = blessings.moonblade
-          this.trails.push({ at, facing: this.facing, range: stats.range, arc, cuts: Math.round(life / beat), beat })
+          this.trails.push({ at, facing: aim, range: stats.range, arc, cuts: Math.round(life / beat), beat })
         }
       } else if (id === 'toll') {
         toll(stats, 1)
