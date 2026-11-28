@@ -208,7 +208,7 @@ test('the dawn bell stops the waves and brings the Duchess into the same court',
   const boar = makeFoe('boar', b.player.x + 700, b.player.y, 0, 50)
   b.foes = [boar]
   b.embers = [{ x: 40, y: 40, value: 1 }]
-  b.oils = [{ x: 60, y: 60 }]
+  b.oils = [{ x: 60, y: 60, life: 9 }]
   b.reliquaries = [{ x: 80, y: 80 }]
   const build = JSON.stringify([b.loadout, b.spells])
   const stood = { ...b.player }
@@ -799,7 +799,7 @@ test('lamp oil mends one pip, never past the maximum, and waits while the armor 
   assert.ok(oil.chance > 0 && oil.chance < 0.2)
   assert.deepEqual(kill(() => 0.9).oils, [])
   const b = kill(() => 0)
-  const drop = { x: b.player.x + 100, y: b.player.y }
+  const drop = { x: b.player.x + 100, y: b.player.y, life: oil.life }
   assert.deepEqual(b.oils, [drop])
 
   // Whole armor: the warden walks over the oil and it stays.
@@ -814,16 +814,23 @@ test('lamp oil mends one pip, never past the maximum, and waits while the armor 
   b.armor = MAX_ARMOR - 1
   b.oils.push({ ...drop })
   const events = b.step(0, 0, 0)
-  assert.deepEqual(events.filter(event => event.type === 'heal'), [{ type: 'heal', at: drop }])
+  assert.deepEqual(events.filter(event => event.type === 'heal'), [{ type: 'heal', at: { x: drop.x, y: drop.y } }])
   assert.equal(b.armor, MAX_ARMOR)
   assert.equal(b.oils.length, 1)
 
   b.armor = 1
-  b.oils.push({ x: drop.x + PICKUP_RADIUS + 30, y: drop.y })
+  b.oils.push({ x: drop.x + PICKUP_RADIUS + 30, y: drop.y, life: oil.life })
   b.foes = []
   b.step(0, 0, 0)
   assert.equal(b.armor, 2)
   assert.equal(b.oils.length, 1)
+
+  // Oil nobody came for burns out after its time.
+  assert.ok(oil.fading < oil.life)
+  b.step(oil.life - 0.5, 0, 0)
+  assert.equal(b.oils.length, 1)
+  b.step(0.6, 0, 0)
+  assert.deepEqual(b.oils, [])
 })
 
 // --- Step 5.6: the duel with the Duchess, fought in the court.
@@ -1516,14 +1523,23 @@ test('firefly spirits circle the hero and sting a foe they cross, then leave it 
   advance(b, 3)
   assert.equal(hurt(onRing), damage)
 
-  // Over whole turns each spirit crosses the foe once per turn.
+  // Over whole turns the swarm draws in towards the hero and flies out
+  // again: it stings the foe that came up close as well as the one on the
+  // ring, each more than once, and never one beyond the ring.
   const turns = 3
   const frames = Math.round((turns * 360) / spin * 60)
-  for (let i = 0; i < frames; i++) b.step(1 / 60, 0, 0)
-  const crossings = turns * fireflyRule.count
-  assert.ok(Math.abs(hurt(onRing) / damage - 1 - crossings) <= 1, String(hurt(onRing) / damage))
+  let nearest = Infinity
+  for (let i = 0; i < frames; i++) {
+    b.step(1 / 60, 0, 0)
+    assert.ok(b.flyReach <= range + 1e-9)
+    nearest = Math.min(nearest, b.flyReach)
+  }
+  assert.ok(Math.abs(nearest - range * (1 - fireflyRule.dip)) < 2, String(nearest))
+  assert.ok(nearest < range - fireflyRule.hit)
+  assert.ok(hurt(onRing) >= 3 * damage, String(hurt(onRing) / damage))
+  assert.ok(hurt(inside) >= 3 * damage, String(hurt(inside) / damage))
   assert.ok((360 / spin / fireflyRule.count) > cooldown)
-  assert.deepEqual([inside, outside].map(hurt), [0, 0])
+  assert.equal(hurt(outside), 0)
   assert.ok(Math.abs(b.flyTurn - ((frames + 4) / 60) * (spin * Math.PI) / 180) < 1e-6)
 })
 
@@ -1770,7 +1786,7 @@ test('the pilgrim cloak adds a whole pip that oil can refill', () => {
   b.choose(b.offer.indexOf(card))
   assert.equal(b.maxArmor, MAX_ARMOR + 2)
   assert.equal(b.armor, 4)
-  b.oils = Array.from({ length: 6 }, () => ({ ...b.player }))
+  b.oils = Array.from({ length: 6 }, () => ({ ...b.player, life: 9 }))
   b.step(1 / 60, 0, 0)
   assert.equal(b.armor, MAX_ARMOR + 2)
   assert.equal(b.oils.length, 3)
@@ -3003,8 +3019,9 @@ test('spells neither aim at nor wound an archer whose candle is out, and every s
     assert.deepEqual(events.filter(event => ['shot', 'kill', 'burst', 'sting', 'chain', 'bloom'].includes(event.type)), [], spell)
 
     // Beside the lit one the same spell wears it down, and only it.
+    // The spirits circle at their range, so their hero stands that much further off.
     const lit = ring[0]
-    Object.assign(b.player, { x: lit.x - 40, y: lit.y })
+    Object.assign(b.player, { x: lit.x - (spell === 'fireflies' ? 70 : 40), y: lit.y })
     b.seeds = []
     for (let i = 0; i < 90; i++) b.step(1 / 60, pace(i), 0)
     assert.ok(lit.health < lit.full, spell)

@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import { Battle, makeFoe, MAX_ARMOR, xpGoal } from './battle'
 import type { Arrow, BattleEvent, Foe, Phase, Point, Shot } from './battle'
 import {
-  archerVolley, boarCharge, court, bossIds, difficulties, duelRule, foes, guardRule, warderRule, heroes, heroIds, loadout, relicRule,
+  archerVolley, boarCharge, court, bossIds, difficulties, duelRule, foes, guardRule, warderRule, heroes, heroIds, loadout, oil, relicRule,
 } from './content'
 import type { BossId, FoeKind, HeroId, RelicId, SpellId } from './content'
 import {
@@ -582,7 +582,7 @@ class Arena extends Phaser.Scene {
         } as Partial<Record<BattleEvent['type'], Cue>>)[event.type]
         if (cue) this.sfx.play(cue)
         const span = {
-          kill: 0.3, level: 0.6, pickup: 0.25, heal: 0.45, open: 0.5, mend: 0.45, erupt: 0.35, phase: 0.9, bloom: 0.22, summon: 0.5, felled: 0.8, block: 0.25, crumble: 0.6, portal: 0.6, absorb: 0.35, fall: 0.6, rise: 0.7, split: 0.45, slash: 0.24, toll: 0.45, lash: 0.24, chain: 0.16, burst: 0.3, sting: 0.18,
+          kill: 0.3, level: 0.6, pickup: 0.25, heal: 0.45, open: 0.5, mend: 0.45, erupt: 0.35, phase: 0.9, bloom: 0.3, summon: 0.5, felled: 0.8, block: 0.25, crumble: 0.6, portal: 0.6, absorb: 0.35, fall: 0.6, rise: 0.7, split: 0.45, slash: 0.24, toll: 0.45, lash: 0.24, chain: 0.2, burst: 0.4, sting: 0.22,
         }[event.type as string]
         if (span) this.pictures.push({ event, life: span, span })
       }
@@ -697,6 +697,8 @@ class Arena extends Phaser.Scene {
     }
     // Marked lanes: where a boar is about to run and where an archer aims.
     const w = this.warnings.clear()
+    const g = this.effects.clear()
+    const l = this.shine.clear()
     for (const puff of this.dust) {
       const fade = puff.life / stride.dust
       w.fillStyle(0xb9ad9c, 0.24 * fade)
@@ -1056,19 +1058,51 @@ class Arena extends Phaser.Scene {
         w.fillPath()
       }
     }
-    // Blessed blade swings linger as silver trails.
+    // Blessed blade swings linger: a faint silver sweep on the ground and,
+    // over it, crescents of moonlight that shimmer along the rim of the cut.
     for (const trail of b.trails) {
-      w.fillStyle(0xcfd8ff, 0.14)
-      w.slice(trail.at.x, trail.at.y, trail.range, trail.facing - trail.arc, trail.facing + trail.arc).fillPath()
+      const { at, facing, range, arc } = trail
+      w.fillStyle(0xcfd8ff, 0.07)
+      w.slice(at.x, at.y, range, facing - arc, facing + arc).fillPath()
+      for (let i = 0; i < 3; i++) {
+        const shimmer = 0.5 + 0.5 * Math.sin(b.elapsed * 9 + i * 2.1 + at.x)
+        l.lineStyle(5 - i * 1.5, 0xa9c0ff, 0.1 + 0.16 * shimmer)
+        l.beginPath().arc(at.x, at.y, range * (1 - i * 0.16), facing - arc, facing + arc).strokePath()
+      }
+      g.lineStyle(1.5, 0xf2f5ff, 0.45 + 0.25 * Math.sin(b.elapsed * 13 + at.y))
+      g.beginPath().arc(at.x, at.y, range, facing - arc, facing + arc).strokePath()
+      // Glints run along the edge, one after another.
+      for (let i = 0; i < 5; i++) {
+        const along = (b.elapsed * 1.6 + i / 5) % 1
+        const turn = facing - arc + 2 * arc * along
+        l.fillStyle(0xffffff, 0.8 * Math.sin(along * Math.PI))
+        l.fillCircle(at.x + Math.cos(turn) * range, at.y + Math.sin(turn) * range, 2.2)
+      }
     }
-    // Fire seeds wait on the ground; firefly spirits ride their ring.
+    // Fire seeds wait on the ground: a dark pod split by a glowing crack,
+    // breathing red light and a thread of smoke. Red, so a seed is never
+    // taken for a golden ember.
     for (const seed of b.seeds) {
       const glow = 0.5 + 0.5 * Math.sin(b.elapsed * 8 + seed.x)
-      // Red, so a seed is never taken for a golden ember.
-      w.fillStyle(0xe8321e, 0.3 + 0.25 * glow)
-      w.fillCircle(seed.x, seed.y, 9)
-      w.fillStyle(0xff4a30, 1)
-      w.fillCircle(seed.x, seed.y, 3.5)
+      w.fillStyle(0x0b0910, 0.35)
+      w.fillEllipse(seed.x + 1, seed.y + 4, 16, 6)
+      for (const reach of [15, 10, 6]) {
+        l.fillStyle(0xff3a1e, 0.1 + 0.08 * glow)
+        l.fillCircle(seed.x, seed.y, reach)
+      }
+      g.fillStyle(0x3a1712, 1)
+      g.fillEllipse(seed.x, seed.y, 13, 11)
+      g.fillStyle(0x5a2018, 1)
+      g.fillEllipse(seed.x - 1.5, seed.y - 1.5, 8, 6)
+      g.lineStyle(2.2, 0xff5a30, 0.75 + 0.25 * glow)
+      g.beginPath().moveTo(seed.x - 3, seed.y - 4).lineTo(seed.x + 1, seed.y - 1).lineTo(seed.x - 1, seed.y + 1).lineTo(seed.x + 3, seed.y + 4).strokePath()
+      g.lineStyle(1, 0xffe0a0, 0.6 + 0.4 * glow)
+      g.lineBetween(seed.x + 1, seed.y - 1, seed.x - 1, seed.y + 1)
+      for (let i = 0; i < 3; i++) {
+        const rise = (b.elapsed * 0.7 + i / 3 + seed.y * 0.01) % 1
+        g.fillStyle(0x8a7f86, 0.22 * (1 - rise))
+        g.fillCircle(seed.x + Math.sin(rise * 5 + seed.x) * 3, seed.y - 6 - rise * 20, 1.5 + rise * 2.5)
+      }
     }
     const lady = b.stage === 'duel' ? b.duchess : undefined
     // The whirl of vines of her storm: four hoops of briar stacked up her
@@ -1216,10 +1250,16 @@ class Arena extends Phaser.Scene {
       const drop = b.oils[index]
       image.setVisible(!!drop)
       if (!drop) return
-      image.setPosition(drop.x, drop.y - 2 * Math.sin(b.elapsed * 3 + drop.x)).setScale(0.5)
-      w.fillStyle(0x0b0910, 0.4)
+      // Oil that is about to burn out blinks, faster towards the end.
+      const left = Math.min(1, drop.life / oil.fading)
+      // It blinks out and back, three times a second at first and up to
+      // eight by the end, and all but vanishes between the blinks.
+      const spent = oil.fading - drop.life
+      const lit = left < 1 && Math.sin(spent * (3 + 2.5 * (1 - left)) * 2 * Math.PI) < 0 ? 0.08 : 1
+      image.setPosition(drop.x, drop.y - 2 * Math.sin(b.elapsed * 3 + drop.x)).setScale(0.5).setAlpha(lit)
+      w.fillStyle(0x0b0910, 0.4 * lit)
       w.fillEllipse(drop.x, drop.y + 13, 22, 7)
-      lights.push({ x: drop.x, y: drop.y, reach: 20, color: 0xffb45e, light: 0.16 })
+      lights.push({ x: drop.x, y: drop.y, reach: 20, color: 0xffb45e, light: 0.16 * lit })
     })
     while (this.chests.length < b.reliquaries.length) {
       this.chests.push(this.add.image(0, 0, 'reliquary').setDepth(0.6))
@@ -1245,8 +1285,6 @@ class Arena extends Phaser.Scene {
       image.setPosition(ember.x, ember.y - 1.5 * beat).setScale(0.5 * (1 + 0.1 * beat))
       lights.push({ x: ember.x, y: ember.y, reach: 13 + 2 * beat, color: 0xffb45e, light: 0.2 })
     })
-    const g = this.effects.clear()
-    const l = this.shine.clear()
     for (const glow of lights) {
       // Many faint rings one inside another fade out softly at the edge.
       l.fillStyle(glow.color, glow.light * 0.3)
@@ -1285,18 +1323,39 @@ class Arena extends Phaser.Scene {
       g.fillStyle(flame.core, 1)
       g.fillCircle(flame.x, flame.y - 2, 2.5 * flame.size)
     }
+    // Firefly spirits ride their ring: a white spark in a green halo that
+    // flickers, bobs a little and draws a tail of light behind it.
     const flies = b.spells.fireflies && b.stats('fireflies')
     if (flies) {
-      g.lineStyle(1, 0xd8f59a, 0.12)
-      g.strokeCircle(b.player.x, b.player.y, flies.range)
+      const reach = b.flyReach
       for (let i = 0; i < b.swarmSize; i++) {
         const turn = b.flyTurn + (i * 2 * Math.PI) / b.swarmSize
-        const x = b.player.x + Math.cos(turn) * flies.range
-        const y = b.player.y + Math.sin(turn) * flies.range
-        g.fillStyle(0xd8f59a, 0.3)
-        g.fillCircle(x, y, 10)
+        const place = (back: number): [number, number] => [
+          b.player.x + Math.cos(turn - back) * reach,
+          b.player.y + Math.sin(turn - back) * reach,
+        ]
+        const [x, y] = place(0)
+        const flicker = 0.75 + 0.25 * Math.sin(b.elapsed * 17 + i * 2.3)
+        const bob = Math.sin(b.elapsed * 6 + i * 1.7) * 2
+        w.fillStyle(0xd8f59a, 0.1)
+        w.fillEllipse(x, y + 8, 22, 8)
+        const tail = 30 / Math.max(30, reach)
+        for (let k = 1; k <= 7; k++) {
+          const [tx, ty] = place(k * tail / 7 * 1.6)
+          l.fillStyle(0xb8e86a, 0.2 * (1 - k / 8))
+          l.fillCircle(tx, ty + bob * (1 - k / 7), 6 - k * 0.6)
+        }
+        for (const halo of [15, 10, 6]) {
+          l.fillStyle(0xc8f07a, 0.2 * flicker)
+          l.fillCircle(x, y + bob, halo)
+        }
         g.fillStyle(0xf6ffd6, 1)
-        g.fillCircle(x, y, 4)
+        g.fillCircle(x, y + bob, 3.2 + 0.8 * flicker)
+        // A pair of wings, beating.
+        const beat = Math.abs(Math.sin(b.elapsed * 30 + i))
+        g.fillStyle(0xeaffc0, 0.55)
+        g.fillEllipse(x - 4, y + bob - 4 - beat * 2, 5, 2.5 + beat * 2)
+        g.fillEllipse(x + 4, y + bob - 4 - beat * 2, 5, 2.5 + beat * 2)
       }
     }
     for (const glint of glints) {
@@ -1387,23 +1446,48 @@ class Arena extends Phaser.Scene {
         g.lineStyle(1.5, 0xffc46b, fade)
         g.strokeCircle(event.at.x, event.at.y, 6 + (1 - fade) * 14)
       } else if (event.type === 'chain') {
-        g.lineStyle(2.5, 0xffdb93, fade)
-        g.lineBetween(event.from.x, event.from.y, event.to.x, event.to.y)
-        g.strokeCircle(event.to.x, event.to.y, 5 + (1 - fade) * 8)
+        // The spark leaps on as a crooked fork of fire, redrawn as it fades.
+        const { from, to } = event
+        const dx = to.x - from.x
+        const dy = to.y - from.y
+        const long = Math.hypot(dx, dy) || 1
+        const flick = Math.floor(life * 50)
+        const bends: [number, number][] = [[from.x, from.y]]
+        const joints = Math.max(3, Math.round(long / 16))
+        for (let i = 1; i < joints; i++) {
+          const off = Math.sin(i * 12.9898 + flick * 78.233 + from.x) * 43758.5453
+          const side = ((off - Math.floor(off)) - 0.5) * Math.min(18, long * 0.25)
+          bends.push([from.x + (dx * i) / joints - (dy / long) * side, from.y + (dy * i) / joints + (dx / long) * side])
+        }
+        bends.push([to.x, to.y])
+        for (const [pen, width, color, alpha] of [[l, 9, 0xff9a3c, 0.3], [l, 5, 0xffc86b, 0.45], [g, 2, 0xfff3c4, 1]] as const) {
+          pen.lineStyle(width, color, alpha * fade)
+          pen.beginPath().moveTo(bends[0][0], bends[0][1])
+          for (const [x, y] of bends.slice(1)) pen.lineTo(x, y)
+          pen.strokePath()
+        }
+        for (const reach of [16, 10, 5]) {
+          l.fillStyle(0xffc86b, 0.3 * fade)
+          l.fillCircle(to.x, to.y, reach * (1.3 - fade * 0.3))
+        }
       } else if (event.type === 'burst') {
-        const radius = event.radius * (0.4 + 0.6 * (1 - fade))
-        g.fillStyle(0xe8321e, 0.32 * fade)
-        g.fillCircle(event.at.x, event.at.y, radius)
-        g.lineStyle(3, 0xff6a4a, fade)
-        g.strokeCircle(event.at.x, event.at.y, radius)
+        this.blast(event.at, event.radius, fade, { glow: 0xff5a2a, fire: 0xff7a30, core: 0xffe7b0, rim: 0xff6a4a })
       } else if (event.type === 'sting') {
-        g.lineStyle(2, 0xd8f59a, fade)
-        g.strokeCircle(event.at.x, event.at.y, 6 + (1 - fade) * 10)
+        // A green spark where a spirit stung.
+        const { x, y } = event.at
+        for (const reach of [14, 8]) {
+          l.fillStyle(0xc8f07a, 0.35 * fade)
+          l.fillCircle(x, y, reach * (1.4 - fade))
+        }
+        g.lineStyle(2, 0xf6ffd6, fade)
+        for (let i = 0; i < 4; i++) {
+          const turn = Math.PI / 4 + (i * Math.PI) / 2 + x
+          const near = 3 + (1 - fade) * 6
+          const far = near + 7 * fade + 2
+          g.lineBetween(x + Math.cos(turn) * near, y + Math.sin(turn) * near, x + Math.cos(turn) * far, y + Math.sin(turn) * far)
+        }
       } else if (event.type === 'bloom') {
-        g.fillStyle(0xff8a3c, 0.28 * fade)
-        g.fillCircle(event.at.x, event.at.y, event.radius * (0.5 + 0.5 * (1 - fade)))
-        g.lineStyle(2, 0xffd27a, fade)
-        g.strokeCircle(event.at.x, event.at.y, event.radius * (0.5 + 0.5 * (1 - fade)))
+        this.blast(event.at, event.radius, fade, { glow: 0xff9a3c, fire: 0xffb347, core: 0xfff3c4, rim: 0xffd27a })
       } else if (event.type === 'split') {
         // A guardian breaks along its seam: a flash of the gold inside it,
         // cracks of light, stone dust and lumps of rock thrown out and down.
@@ -1732,6 +1816,49 @@ class Arena extends Phaser.Scene {
         action.focus({ preventScroll: true })
     }
     this.lastPhase = b.phase
+  }
+
+  // A burst of fire on the ground: a flash, a ring of flame rolling out to
+  // the edge of its reach, tongues of fire and sparks thrown past it.
+  private blast(at: Point, radius: number, fade: number, hue: { glow: number; fire: number; core: number; rim: number }) {
+    const { warnings: w, effects: g, shine: l } = this
+    const progress = 1 - fade
+    const front = radius * (1 - (1 - progress) ** 3)
+    w.fillStyle(0x0b0910, 0.22 * fade)
+    w.fillEllipse(at.x, at.y, front * 1.7, front * 1.5)
+    for (const share of [0.75, 0.5, 0.28]) {
+      l.fillStyle(hue.core, 0.15 * fade ** 3)
+      l.fillCircle(at.x, at.y, radius * share)
+    }
+    for (const [width, alpha] of [[14, 0.14], [8, 0.2], [3, 0.4]] as const) {
+      l.lineStyle(width * (0.4 + fade), hue.glow, alpha * fade)
+      l.strokeCircle(at.x, at.y, front)
+    }
+    g.lineStyle(1.2, hue.rim, 0.55 * fade)
+    g.strokeCircle(at.x, at.y, front)
+    const tongues = Math.max(14, Math.round(radius / 4))
+    for (let i = 0; i < tongues; i++) {
+      const noise = Math.sin(i * 91.7 + at.x * 0.37 + at.y * 0.11) * 43758.5453
+      const odd = noise - Math.floor(noise)
+      const turn = ((i + odd * 0.7) / tongues) * 2 * Math.PI
+      const cos = Math.cos(turn)
+      const sin = Math.sin(turn)
+      const root = front * (0.3 + 0.4 * odd)
+      const tip = front * (0.9 + 0.28 * odd)
+      const wide = (1.5 + 2.5 * odd) * (0.5 + fade)
+      l.fillStyle(hue.fire, 0.4 * fade)
+      l.fillTriangle(
+        at.x + cos * root - sin * wide, at.y + sin * root + cos * wide,
+        at.x + cos * root + sin * wide, at.y + sin * root - cos * wide,
+        at.x + cos * tip, at.y + sin * tip,
+      )
+      if (i % 3) continue
+      // A spark flies on past the rim and falls back.
+      const far = radius * (0.7 + (0.5 + 0.4 * odd) * progress)
+      const lift = Math.sin(progress * Math.PI) * (10 + 14 * odd)
+      g.fillStyle(hue.core, fade)
+      g.fillCircle(at.x + cos * far, at.y + sin * far - lift, 1.2 + 1.6 * fade)
+    }
   }
 
   private pick(index: number) {

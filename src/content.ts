@@ -38,16 +38,19 @@ export const spells: Record<SpellId, Stats> = {
   toll: { cooldown: 1, damage: 5, range: 100, arc: 0, knockback: 60, spin: 0 },
   // A seed dropped behind a moving hero every `cooldown`; it bursts under the
   // first foe to reach it and burns everything within `range`.
-  seeds: { cooldown: 1.2, damage: 3, range: 54, arc: 0, knockback: 0, spin: 0 },
+  seeds: { cooldown: 1, damage: 4, range: 66, arc: 0, knockback: 0, spin: 0 },
   // Spirits circling at `range`; one stings a foe it crosses, and the same foe
   // again only after `cooldown`.
-  fireflies: { cooldown: 0.4, damage: 4.5, range: 70, arc: 0, knockback: 0, spin: 190 },
+  fireflies: { cooldown: 0.4, damage: 6, range: 84, arc: 0, knockback: 0, spin: 190 },
 }
 
 // A seed waits `life` seconds for a foe to come within `trigger` pixels.
-export const seedRule = { trigger: 26, life: 14 }
+export const seedRule = { trigger: 34, life: 14 }
 // How many spirits circle the hero and how close one must pass to sting.
-export const fireflyRule = { count: 3, hit: 32 }
+// The swarm breathes: as it turns it draws in towards the hero by `dip` of
+// its range and flies out again, once every pi / `breath` radians of its turn,
+// so it also stings foes that have come up close.
+export const fireflyRule = { count: 4, hit: 32, dip: 0.6, breath: 0.6 }
 
 // Each hero starts with one spell and has one gift that no card can give.
 export const heroIds = ['warden', 'duelist', 'ringer'] as const
@@ -79,7 +82,7 @@ export const heroes: Record<HeroId, Hero> = {
 export const loadout = { slots: 3, cards: 3, learnCards: 2 }
 
 // Experience needed to leave level 1, and how much more each later level asks.
-export const leveling = { first: 5, growth: 3 }
+export const leveling = { first: 6, growth: 6 }
 
 // Three difficulties, opened one by one by winning. `toughness` multiplies
 // the health of every foe. With `flankEvery`, every such group of a wave is
@@ -285,7 +288,9 @@ export const relics: Record<RelicId, { amount: number }> = {
 export const mothHeal = { keep: 200, range: 280, beat: 1, amount: 6 }
 
 // A banished foe sometimes leaves lamp oil that restores one pip of armor.
-export const oil = { chance: 0.04 }
+// Oil left on the ground burns out after `life` seconds; for the last `fading`
+// of them it flickers as a warning.
+export const oil = { chance: 0.04, life: 30, fading: 5 }
 
 // The wave schedule. From `from`, a group of `count` foes of one kind enters
 // together, and again every `every` seconds until `to`. Without `every` and
@@ -352,7 +357,7 @@ export const upgrades: Record<UpgradeId, Upgrade> = {
   seedsDamage: { spell: 'seeds', stat: 'damage', change: v => v + 3 },
   fliesSpin: { spell: 'fireflies', stat: 'spin', change: v => v + 60, shown: v => v / 360 },
   fliesOrbit: { spell: 'fireflies', stat: 'range', change: v => v + 16 },
-  fliesDamage: { spell: 'fireflies', stat: 'damage', change: v => v + 1.5 },
+  fliesDamage: { spell: 'fireflies', stat: 'damage', change: v => v + 2.5 },
 }
 
 export function upgraded(stats: Stats, id: UpgradeId): Stats {

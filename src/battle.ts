@@ -136,7 +136,7 @@ export class Battle {
   facing = 0
   foes: Foe[] = []
   embers: Ember[] = []
-  oils: Point[] = []
+  oils: (Point & { life: number })[] = []
   reliquaries: Point[] = []
   // Relics held, in the order taken, with their levels; opened reliquaries awaiting a choice.
   relics: Partial<Record<RelicId, number>> = {}
@@ -421,7 +421,7 @@ export class Battle {
     this.oils = this.oils.filter(drop => {
       if (!near(drop) || this.armor >= this.maxArmor) return true
       this.mend()
-      events.push({ type: 'heal', at: drop })
+      events.push({ type: 'heal', at: { x: drop.x, y: drop.y } })
       return false
     })
   }
@@ -502,6 +502,13 @@ export class Battle {
 
   get swarmSize() {
     return fireflyRule.count * (this.blessed.fireflies ? blessings.fireflies.swarms : 1)
+  }
+
+  // How far from the hero the spirits fly right now: out at their range, in
+  // close to the hero, and out again.
+  get flyReach() {
+    const { range } = this.spells.fireflies!
+    return range * (1 - fireflyRule.dip * Math.sin(this.flyTurn * fireflyRule.breath) ** 2)
   }
 
   // The level the current set of cards belongs to.
@@ -938,7 +945,7 @@ export class Battle {
         this.reliquaries.push(fallen)
         events.push({ type: 'chest', at: fallen })
       }
-      if (this.random() < oil.chance) this.oils.push(fallen)
+      if (this.random() < oil.chance) this.oils.push({ ...fallen, life: oil.life })
     }
   }
 
@@ -969,10 +976,11 @@ export class Battle {
   // The firefly ring turns all the time and stings whatever it crosses.
   private swarm(stats: Stats, dt: number, events: BattleEvent[]) {
     this.flyTurn += (stats.spin * Math.PI * dt) / 180
+    const reach = this.flyReach
     for (let i = 0; i < this.swarmSize; i++) {
       const turn = this.flyTurn + (i * 2 * Math.PI) / this.swarmSize
-      const x = this.player.x + Math.cos(turn) * stats.range
-      const y = this.player.y + Math.sin(turn) * stats.range
+      const x = this.player.x + Math.cos(turn) * reach
+      const y = this.player.y + Math.sin(turn) * reach
       for (const foe of this.targets()) {
         if (foe.stung > 0 || Math.hypot(foe.x - x, foe.y - y) >= fireflyRule.hit) continue
         foe.stung = stats.cooldown
@@ -1127,6 +1135,9 @@ export class Battle {
         Math.min(area.height - 22, this.player.y + (pace * dt * dy) / length),
       )
     }
+    // Oil nobody came for burns out.
+    for (const drop of this.oils) drop.life -= dt
+    this.oils = this.oils.filter(drop => drop.life > 0)
     this.collect(events)
     if (this.deal()) {
       // The run stands still until every earned card is chosen.

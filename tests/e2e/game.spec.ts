@@ -113,7 +113,7 @@ test('walking to the embers of banished briarlings earns a level', async ({ page
   await page.clock.runFor(14_000)
   expect(Number(await page.locator('#kills').innerText())).toBeGreaterThan(4)
   await expect(page.locator('#level')).toHaveText('1')
-  await expect(page.getByRole('progressbar', { name: 'Experience 0 of 5' })).toBeVisible()
+  await expect(page.getByRole('progressbar', { name: 'Experience 0 of 6' })).toBeVisible()
 
   await page.keyboard.down('ArrowLeft')
   await page.clock.runFor(620)
@@ -122,7 +122,7 @@ test('walking to the embers of banished briarlings earns a level', async ({ page
   await page.clock.runFor(270)
   await page.keyboard.up('ArrowUp')
   await expect(page.locator('#level')).toHaveText(/^[2-9]$/)
-  await expect(page.getByRole('progressbar', { name: /^Experience \d+ of [7-9]/ })).toBeVisible()
+  await expect(page.getByRole('progressbar', { name: /^Experience \d+ of 1[0-9]/ })).toBeVisible()
 
   // The level-up stops the run and offers both new spells and a witchfire upgrade.
   const cards = page.locator('#choices button')
@@ -149,7 +149,7 @@ test('walking to the embers of banished briarlings earns a level', async ({ page
   await expect(page.getByRole('heading', { name: 'Уровень 2' })).toBeVisible()
   await expect(cards.nth(1)).toContainText('Новое заклинание')
   await expect(cards.nth(2)).toContainText('Дальность 145 → 175')
-  await expect(page.getByRole('progressbar', { name: /^Опыт \d+ из [7-9]/ })).toBeVisible()
+  await expect(page.getByRole('progressbar', { name: /^Опыт \d+ из 1[0-9]/ })).toBeVisible()
 
   // One click learns the spell once and the run goes on with it in the second slot.
   await cards.nth(1).click()
@@ -1147,7 +1147,7 @@ for (const outcome of ['victory', 'defeat in the court', 'defeat in the duel'] a
     await expect(page.locator('#kills')).toHaveText('00')
     await expect(page.locator('#level')).toHaveText('1')
     await expect(page.locator('#slots [role=listitem]')).toHaveText(['Ведьмин огонь', '—', '—'])
-    await expect(page.getByRole('progressbar', { name: 'Опыт 0 из 5' })).toBeVisible()
+    await expect(page.getByRole('progressbar', { name: 'Опыт 0 из 6' })).toBeVisible()
     await expect(page.getByRole('img', { name: 'Броня 5 из 5' })).toBeVisible()
     expect(await page.evaluate(() => (window as any).arena.battle.stage)).toBe('court')
     expect(errors).toEqual([])
